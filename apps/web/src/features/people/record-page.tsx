@@ -72,6 +72,7 @@ export function RecordLayout({ mine }: { mine?: boolean }) {
         items={[
           { to: base, label: 'Overview', end: true },
           { to: `${base}/history`, label: 'Job history' },
+          { to: `${base}/leave`, label: 'Leave' },
           ...(seesFamily
             ? [
                 { to: `${base}/documents`, label: 'Documents' },

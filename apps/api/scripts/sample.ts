@@ -5,6 +5,7 @@ import { fromDate, toDate } from '../src/lib/dates.ts';
 import { type Tx, withCompany } from '../src/lib/db.ts';
 import { hashPassword } from '../src/modules/auth/accounts.ts';
 import { countDays } from '../src/modules/leave/rules.ts';
+import { settleLeave } from '../src/modules/leave/service.ts';
 import { giveStartingSetup } from '../src/modules/organisation/setup.ts';
 import { firstEntries } from '../src/modules/people/job.ts';
 
@@ -43,7 +44,7 @@ async function addLeave(tx: Tx, companyId: string, people: Employee[], today: st
     ledger.push({ ...shared, kind: 'opening', item: 'opening', days: 400 + ((i * 50) % 900), date: toDate(from), reason: 'From the old system' });
     // The people with logins start with a clean calendar.
     if (i < 20 || i % 6 !== 0) continue;
-    const startsOn = addDays(today, ((i * 5) % 45) - 12);
+    const startsOn = addDays(today, ((i * 7) % 45) - 12);
     const asked = { startsOn, endsOn: addDays(startsOn, 1 + (i % 9)), half: null };
     const portions = countDays(asked, 'working_days', { workDays: [1, 2, 3, 4, 5], holidays }, 1);
     if (portions.length === 0) continue;
@@ -166,6 +167,16 @@ export async function loadSampleCompany({ domain = 'baobab.example', size = 200 
     const saved = await tx.employee.createManyAndReturn({ data: employees });
     await tx.jobHistory.createMany({ data: saved.flatMap((employee) => firstEntries(employee, null)) });
     await addLeave(tx, companyId, saved, today);
+  });
+  // As the nightly job leaves it. By itself, because the first time writes years of credits.
+  await withCompany(companyId, async (tx) => {
+    const people = await tx.employee.findMany({ select: { id: true } });
+    const who = { company: { id: companyId, name: '', timeZone: '' }, today };
+    await settleLeave(
+      tx,
+      who,
+      people.map((e) => e.id),
+    );
   });
   return { companyId, logins };
 }

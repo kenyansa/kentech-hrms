@@ -12,11 +12,14 @@ export class ApiError extends Error {
   }
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
   const isFile = body instanceof File;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = isFile ? body.type : 'application/json';
+  if (key) headers['Idempotency-Key'] = key;
   const response = await fetch(`/api/v1${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': isFile ? body.type : 'application/json' },
+    headers,
     body: isFile ? body : body === undefined ? undefined : JSON.stringify(body),
   }).catch(() => {
     throw new ApiError(0);
@@ -29,10 +32,11 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   get: <T>(path: string) => send<T>('GET', path),
-  post: <T = void>(path: string, body?: unknown) => send<T>('POST', path, body),
+  /** With a `key`, sending again after a lost reply does not do it twice. */
+  post: <T = void>(path: string, body?: unknown, key?: string) => send<T>('POST', path, body, key),
   /** Sends a file as the whole body. */
   upload: <T = void>(path: string, file: File) => send<T>('POST', path, file),
-  delete: (path: string) => send<undefined>('DELETE', path),
+  delete: <T = void>(path: string) => send<T>('DELETE', path),
   put: <T = void>(path: string, body?: unknown) => send<T>('PUT', path, body),
 };
 

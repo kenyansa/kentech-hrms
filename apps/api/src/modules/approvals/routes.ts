@@ -105,6 +105,7 @@ export const approvalRoutes = [
       const details = await KINDS[row!.kind].details(context, request!.subjectId);
       return {
         ...row!,
+        subjectId: request!.subjectId,
         step: request!.step,
         // Once decided, the record holds the new value, so it cannot say what the old one was.
         details: open ? details : details.map((d) => ({ ...d, from: null })),

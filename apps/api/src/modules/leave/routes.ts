@@ -18,6 +18,7 @@ import {
   type LeaveRequestRow,
   type LeaveRequestView,
   leaveShortenInput,
+  type LeaveTypeRef,
   type LedgerRow,
   type Page,
 } from '@hrms/shared';
@@ -97,6 +98,11 @@ async function lockApproved(context: Context) {
 }
 
 export const leaveRoutes = [
+  route('get', '/leave/types', 'signed-in', async ({ tx }): Promise<LeaveTypeRef[]> => {
+    const types = await tx.leaveType.findMany({ ...activeTypes, include: { policies: { select: { earned: true } } } });
+    return types.map(({ id, name, policies }) => ({ id, name, hasBalance: policies.some((p) => hasBalance(p.earned)) }));
+  }),
+
   /** Balances today, or on `?on=` a date up to two years ahead. */
   route(
     'get',

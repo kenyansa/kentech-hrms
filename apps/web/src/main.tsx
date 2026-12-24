@@ -4,7 +4,7 @@ import './index.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, Link, Navigate, Outlet, type RouteObject, RouterProvider } from 'react-router';
 import { AppLayout, SETTINGS_NAV, useSignedIn, visible } from './components/app-layout.tsx';
 import { Button, buttonStyle } from './components/button.tsx';
 import { Loading, Notice } from './components/notice.tsx';
@@ -18,6 +18,11 @@ import { SignUpPage } from './features/auth/sign-up-page.tsx';
 import { EnterCodePage, SetUpTwoFactorPage } from './features/auth/two-factor.tsx';
 import { HomePage } from './features/home/home-page.tsx';
 import { LandingPage } from './features/home/landing-page.tsx';
+import { BalancesPage, LeaveRequestsPage } from './features/leave/balances-page.tsx';
+import { AwayPage } from './features/leave/away-page.tsx';
+import { GrantsPage, NewGrantPage } from './features/leave/grants-page.tsx';
+import { LeaveTab, MyLeavePage } from './features/leave/my-leave-page.tsx';
+import { LeaveRequestPage } from './features/leave/request-page.tsx';
 import { DirectoryPage, OrgChartPage } from './features/people/directory-page.tsx';
 import { DocumentsTab } from './features/people/documents-tab.tsx';
 import { FamilyTab } from './features/people/family-tab.tsx';
@@ -27,6 +32,7 @@ import { OverviewTab, RecordLayout } from './features/people/record-page.tsx';
 import { AuditPage } from './features/settings/audit-page.tsx';
 import { CompanyPage } from './features/settings/company-page.tsx';
 import { DocumentTypesPage } from './features/settings/document-types-page.tsx';
+import { LeaveSettingsPage } from './features/settings/leave-page.tsx';
 import { OrganisationPage } from './features/settings/organisation-page.tsx';
 import { RolesPage } from './features/settings/roles-page.tsx';
 import { SettingsLayout } from './features/settings/settings-layout.tsx';
@@ -79,14 +85,24 @@ const NotFoundPage = () => (
   </AuthPage>
 );
 
+/** Instead of the router's own page, which is meant for developers. */
+const BrokenPage = () => (
+  <AuthPage title="Something went wrong" intro="It is our mistake, not yours. Nothing you saved is lost.">
+    <a href="/app" className={buttonStyle()}>
+      Go to the start
+    </a>
+  </AuthPage>
+);
+
 const recordTabs = [
   { index: true, element: <OverviewTab /> },
   { path: 'history', element: <HistoryTab /> },
+  { path: 'leave', element: <LeaveTab /> },
   { path: 'documents', element: <DocumentsTab /> },
   { path: 'family', element: <FamilyTab /> },
 ];
 
-const router = createBrowserRouter([
+const pages: RouteObject[] = [
   {
     element: <SignedOutOnly />,
     children: [
@@ -113,6 +129,13 @@ const router = createBrowserRouter([
       { path: 'people/missing', element: <MissingDocumentsPage /> },
       { path: 'people/:id', element: <RecordLayout />, children: recordTabs },
       { path: 'profile', element: <RecordLayout mine />, children: recordTabs },
+      { path: 'leave', element: <MyLeavePage /> },
+      { path: 'leave/away', element: <AwayPage /> },
+      { path: 'leave/requests', element: <LeaveRequestsPage /> },
+      { path: 'leave/requests/:id', element: <LeaveRequestPage /> },
+      { path: 'leave/balances', element: <BalancesPage /> },
+      { path: 'leave/grants', element: <GrantsPage /> },
+      { path: 'leave/grants/new', element: <NewGrantPage /> },
       // Keyed, because the lists share one component but not their page or search.
       { path: 'approvals', element: <ApprovalsPage key="inbox" view="inbox" /> },
       { path: 'approvals/mine', element: <ApprovalsPage key="mine" view="mine" /> },
@@ -129,6 +152,7 @@ const router = createBrowserRouter([
           { path: 'company', element: <CompanyPage /> },
           { path: 'organisation', element: <OrganisationPage /> },
           { path: 'working-days', element: <WorkingDaysPage /> },
+          { path: 'leave', element: <LeaveSettingsPage /> },
           { path: 'documents', element: <DocumentTypesPage /> },
           { path: 'approvals', element: <WorkflowsPage /> },
           { path: 'sign-ins', element: <SignInsPage /> },
@@ -138,7 +162,8 @@ const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <NotFoundPage /> },
-]);
+];
+const router = createBrowserRouter([{ errorElement: <BrokenPage />, children: pages }]);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

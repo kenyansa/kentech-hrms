@@ -29,6 +29,7 @@ export function ApprovalPage() {
   if (!approval.data) return <Loading />;
 
   const a = approval.data;
+  const isLeave = a.kind !== 'profile_change';
   const undecided = a.state === 'pending' || a.state === 'returned';
   return (
     <div className="space-y-5">
@@ -40,13 +41,13 @@ export function ApprovalPage() {
         intro={`From ${a.requester}${a.waitingFor.length > 0 ? `, waiting for ${a.waitingFor.join(' or ')}` : ''}`}
         action={<Badge tone={APPROVAL[a.state][1]}>{APPROVAL[a.state][0]}</Badge>}
       />
-      <Section title="What would change">
+      <Section title={isLeave ? 'What they ask for' : 'What would change'}>
         <dl className="divide-y divide-line text-sm">
           {a.details.map((d) => (
             <div key={d.label} className="py-2.5 sm:grid sm:grid-cols-[12rem_1fr] sm:gap-4">
               <dt className="text-muted">{d.label}</dt>
               <dd className="break-words">
-                {undecided && (
+                {undecided && d.from !== undefined && (
                   <>
                     <span className="text-muted">{d.from ?? 'Not given'}</span> to{' '}
                   </>
@@ -57,6 +58,13 @@ export function ApprovalPage() {
           ))}
         </dl>
       </Section>
+      {isLeave && a.canWithdraw && (
+        <p className="text-sm">
+          <Link to={`/app/leave/requests/${a.subjectId}`} className="font-medium text-accent underline">
+            {a.state === 'returned' ? 'Correct it and send it again' : 'See this leave'}
+          </Link>
+        </p>
+      )}
       {(a.canDecide || a.canWithdraw || a.canMove) && (
         <div className="flex flex-wrap gap-3">
           {a.canDecide && (

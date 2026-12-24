@@ -6,8 +6,13 @@ import type {
   DocumentState,
   EmployeeStatus,
   EmploymentType,
+  HalfDay,
   JobFieldName,
+  LeaveEarned,
+  LeaveState,
+  LeaveUnit,
   LEAVING_REASONS,
+  LedgerKind,
   SensitiveField,
 } from '@hrms/shared';
 
@@ -90,5 +95,33 @@ export const APPROVER: Record<ApproverKind, string> = {
   role: 'Anyone with a role',
   person: 'One person',
 };
+export const LEAVE: Record<LeaveState, [string, Tone]> = { ...APPROVAL, cancelled: ['Cancelled', 'plain'] };
+export const HALF: Record<HalfDay, string> = { morning: 'Morning', afternoon: 'Afternoon' };
+export const LEDGER: Record<LedgerKind, string> = {
+  opening: 'Opening balance',
+  accrual: 'Earned',
+  grant: 'Given by HR',
+  carry_out: 'Carried to the next year',
+  carry_in: 'Carried from last year',
+  taken: 'Leave taken',
+  returned: 'Days returned',
+  expired: 'Expired',
+  adjustment: 'Adjusted by HR',
+};
+export const LEAVE_UNIT: Record<LeaveUnit, string> = {
+  working_days: 'Working days',
+  calendar_days: 'Calendar days',
+  calendar_months: 'Calendar months',
+};
+export const LEAVE_EARNED: Record<LeaveEarned, string> = {
+  monthly: 'A share each month',
+  yearly: 'All at the start of the year',
+  manual: 'Only when HR gives them',
+  per_event: 'For each event, such as a birth',
+  no_balance: 'No limit',
+};
+export const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat('en-KE', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, i, 1))),
+);
 /** By ISO number: Monday is 1. */
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

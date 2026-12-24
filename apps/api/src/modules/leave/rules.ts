@@ -197,6 +197,10 @@ const hasLeft = (person: Person, creditedOn: string) => {
 const monthlyCredit = (perYear: number, month: number) =>
   Math.round((month * perYear) / 12) - Math.round(((month - 1) * perYear) / 12);
 
+/** Calendar months from one date to another, whatever the days. */
+const monthsBetween = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+
 /** Credits that no row exists for yet. */
 function newCredits(book: Book, until: string, have: Set<string>) {
   const { person, policies, group, month } = book;
@@ -204,12 +208,15 @@ function newCredits(book: Book, until: string, have: Set<string>) {
   const add = (item: string, date: string, days: number, policyId: string) => {
     if (days > 0) credits.push({ kind: 'accrual', item, date, days, expiresOn: null, policyId });
   };
-  for (let n = 1; ; n++) {
-    const date = addMonths(person.startDate, n);
-    if (date > until) break;
-    if (date < person.openFrom || have.has(`month:${date}`) || !earnedMonth(person, date)) continue;
-    const policy = policyOn(policies, group, date);
-    if (policy?.earned === 'monthly') add(`month:${date}`, date, monthlyCredit(toHundredths(policy.days), n), policy.id);
+  if (policies.some((p) => p.earned === 'monthly')) {
+    // Earlier months are final, and there may be years of them.
+    for (let n = Math.max(1, monthsBetween(person.startDate, person.openFrom)); ; n++) {
+      const date = addMonths(person.startDate, n);
+      if (date > until) break;
+      if (date < person.openFrom || have.has(`month:${date}`) || !earnedMonth(person, date)) continue;
+      const policy = policyOn(policies, group, date);
+      if (policy?.earned === 'monthly') add(`month:${date}`, date, monthlyCredit(toHundredths(policy.days), n), policy.id);
+    }
   }
   let year = yearStart(person.openFrom > person.startDate ? person.openFrom : person.startDate, month);
   for (; year <= until; year = addMonths(year, 12)) {

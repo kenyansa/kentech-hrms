@@ -103,9 +103,9 @@ function Holidays({ items, branches }: { items: HolidayView[]; branches: Map<str
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<HolidayView>();
   const fill = useMutation({
-    mutationFn: () => api.post<{ added: number }>('/holidays/kenya', { year }),
-    onSuccess: ({ added }) => {
-      announce(added === 0 ? 'They were all here already.' : `Added ${added} holidays.`);
+    mutationFn: () => api.post<{ added: number; recounted: number }>('/holidays/kenya', { year }),
+    onSuccess: ({ added, recounted }) => {
+      announce(added === 0 ? 'They were all here already.' : `Added ${added} holidays.${recountText(recounted)}`);
       void refresh();
     },
   });
@@ -148,7 +148,7 @@ function Holidays({ items, branches }: { items: HolidayView[]; branches: Map<str
       {removing && (
         <ConfirmDialog
           title={`Remove ${removing.name}?`}
-          text={`${formatDate(removing.date)} becomes a normal day.`}
+          text={`${formatDate(removing.date)} becomes a normal day. Leave on that day uses one more day.`}
           label="Remove"
           danger
           run={() => api.delete(`/holidays/${removing.id}`)}
@@ -160,11 +160,15 @@ function Holidays({ items, branches }: { items: HolidayView[]; branches: Map<str
   );
 }
 
+/** Booked leave on a changed day is counted again. */
+const recountText = (count: number) =>
+  count === 0 ? '' : ` ${count} leave ${count === 1 ? 'request was' : 'requests were'} counted again.`;
+
 function HolidayDialog({ year, onClose }: { year: number; onClose: () => void }) {
   const org = useOrganisation();
   const form = useApiForm(holidayInput, { name: '', date: `${year}-01-01`, branchId: '' }, async (values) => {
-    await api.post('/holidays', values);
-    finish(onClose, `${values.name} is added.`);
+    const { recounted } = await api.post<{ recounted: number }>('/holidays', values);
+    finish(onClose, `${values.name} is added.${recountText(recounted)}`);
   });
   const { register, errors } = form;
   return (

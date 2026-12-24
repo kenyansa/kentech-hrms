@@ -17,12 +17,19 @@ export function addDays(date: string, days: number) {
   return result.toISOString().slice(0, 10);
 }
 
+const two = (number: number) => String(number).padStart(2, '0');
+const isLeap = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+const daysIn = (year: number, month: number) =>
+  month === 2 ? (isLeap(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+
+// Without Date objects, because working out balances calls this thousands of times.
 /** The same day of the month some months later, or the last day of a month that is too short. */
 export function addMonths(date: string, months: number) {
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
-  const last = new Date(Date.UTC(year, month + months, 0));
-  last.setUTCDate(Math.min(day, last.getUTCDate()));
-  return last.toISOString().slice(0, 10);
+  const [oldYear, oldMonth, day] = date.split('-').map(Number) as [number, number, number];
+  const total = oldYear * 12 + (oldMonth - 1) + months;
+  const year = Math.floor(total / 12);
+  const month = total - year * 12 + 1;
+  return `${year}-${two(month)}-${two(Math.min(day, daysIn(year, month)))}`;
 }
 
 /** Whole years between two dates. */

@@ -73,6 +73,8 @@ export interface ApprovalRow {
   waitingFor: string[];
 }
 export interface ApprovalView extends ApprovalRow {
+  /** The record it is about, such as the leave request. */
+  subjectId: string;
   step: number;
   /** What is asked for. `from` is there only when it replaces something, and until it is decided. Sensitive values are hidden from approvers who may not see them. */
   details: { label: string; from?: string | null; to: string | null }[];

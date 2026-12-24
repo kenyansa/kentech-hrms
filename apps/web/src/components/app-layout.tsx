@@ -1,5 +1,5 @@
 import type { Me, Permission } from '@hrms/shared';
-import { BookUser, CircleCheck, Ellipsis, House, IdCard, LogOut, type LucideIcon, Settings, UserRound, UsersRound, X } from 'lucide-react';
+import { BookUser, CalendarDays, CircleCheck, Ellipsis, House, IdCard, LogOut, type LucideIcon, Settings, UserRound, UsersRound, X } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router';
@@ -21,15 +21,16 @@ interface NavItem {
 /** Later modules add one line here. */
 const MAIN_NAV: (NavItem & { icon: LucideIcon })[] = [
   { to: '/app', label: 'Home', icon: House },
-  { to: '/app/directory', label: 'Directory', icon: BookUser },
+  { to: '/app/leave', label: 'Leave', icon: CalendarDays },
   { to: '/app/approvals', label: 'Approvals', icon: CircleCheck },
+  { to: '/app/directory', label: 'Directory', icon: BookUser },
   { to: '/app/people', label: 'People', icon: UsersRound, when: seesOthers },
   { to: '/app/profile', label: 'My profile', icon: IdCard, when: (me) => me.employeeId !== null },
   {
     to: '/app/settings',
     label: 'Settings',
     icon: Settings,
-    needs: ['user.invite', 'role.manage', 'audit.read', 'company.settings', 'workflow.manage'],
+    needs: ['user.invite', 'role.manage', 'audit.read', 'company.settings', 'workflow.manage', 'policy.manage'],
   },
 ];
 
@@ -39,6 +40,7 @@ export const SETTINGS_NAV: NavItem[] = [
   { to: '/app/settings/company', label: 'Company', needs: ['company.settings'] },
   { to: '/app/settings/organisation', label: 'Organisation', needs: ['company.settings'] },
   { to: '/app/settings/working-days', label: 'Working days', needs: ['company.settings'] },
+  { to: '/app/settings/leave', label: 'Leave', needs: ['policy.manage'] },
   { to: '/app/settings/documents', label: 'Documents', needs: ['company.settings'] },
   { to: '/app/settings/approvals', label: 'Approval steps', needs: ['workflow.manage'] },
   { to: '/app/settings/sign-ins', label: 'Sign-ins', needs: ['role.manage'] },

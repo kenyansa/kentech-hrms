@@ -311,6 +311,12 @@ export interface LeaveSetup {
   types: LeaveTypeView[];
 }
 
+/** For filters and choices. */
+export interface LeaveTypeRef extends PersonRef {
+  /** Whether its days are counted in a balance for at least some people. */
+  hasBalance: boolean;
+}
+
 export interface LeaveBalance {
   type: PersonRef;
   unit: LeaveUnit;
