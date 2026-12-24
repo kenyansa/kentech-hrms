@@ -13,6 +13,7 @@
     "dev": "concurrently -k -n api,web \"npm run dev -w @hrms/api\" \"npm run dev -w @hrms/web\"",
     "db:setup": "node scripts/db-setup.ts",
     "db:migrate": "npm run db:migrate -w @hrms/api",
+    "db:sample": "npm run db:sample -w @hrms/api",
     "mail": "node scripts/latest-mail.ts",
     "logo": "node scripts/build-logo.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json",

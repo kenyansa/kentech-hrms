@@ -22,6 +22,7 @@ const STATUS: Record<UserStatus, ComponentProps<typeof Badge>> = {
   invite_expired: { tone: 'warn', children: 'Invitation expired' },
   unverified: { tone: 'warn', children: 'Email not verified' },
   disabled: { tone: 'bad', children: 'Disabled' },
+  no_access: { tone: 'bad', children: 'No access' },
 };
 
 const refreshUsers = () => queryClient.invalidateQueries({ queryKey: ['/users'] });

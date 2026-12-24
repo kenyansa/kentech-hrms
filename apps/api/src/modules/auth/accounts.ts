@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { BUILT_IN_ROLE_DETAILS, BUILT_IN_ROLES, type SignUpInput } from '@hrms/shared';
 import { config } from '../../config.ts';
+import { giveStartingSetup } from '../organisation/setup.ts';
+import { startEmployment } from '../people/job.ts';
 import { recordChange } from '../../lib/audit.ts';
 import { db, discardUnverifiedSignUp, findLogin, type Tx, withCompany } from '../../lib/db.ts';
 import { inBackground, sendEmail } from '../../lib/email.ts';
@@ -9,6 +11,7 @@ import { isUniqueViolation } from '../../lib/errors.ts';
 import { newToken } from '../../lib/tokens.ts';
 import { alreadyRegisteredEmail, passwordSetEmail, resetEmail, verifyEmail } from './emails.ts';
 import { newLink, useLink, withLink } from './links.ts';
+import { isShutOut, withAccess } from './session.ts';
 
 // The library's default is Argon2id with the settings OWASP recommends.
 export const hashPassword = (password: string) => hash(password);
@@ -35,6 +38,7 @@ async function createCompany(input: SignUpInput, passwordHash: string, requestId
         .filter((r) => r.builtIn === 'owner' || r.builtIn === 'employee')
         .map((r) => ({ companyId, userId: user.id, roleId: r.id })),
     });
+    await giveStartingSetup(tx, companyId, roles.find((r) => r.builtIn === 'hr_admin')!.id);
     await recordChange(
       tx,
       { companyId, actorId: user.id, requestId },
@@ -64,9 +68,9 @@ export function requestLink(address: string, kind: 'verify' | 'reset') {
     const found = await findLogin(address);
     if (!found) return;
     const email = await withCompany(found.companyId, async (tx) => {
-      const user = await tx.user.findUniqueOrThrow({ where: { id: found.userId }, include: { company: true } });
+      const user = await tx.user.findUniqueOrThrow({ where: { id: found.userId }, include: withAccess });
       // Someone invited has no password yet, and must use their invitation.
-      if (!user.passwordHash || user.disabledAt || user.company.suspendedAt) return;
+      if (!user.passwordHash || isShutOut(user)) return;
       if (kind === 'verify' && user.emailVerifiedAt) return;
       await tx.emailLink.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
       if ((await tx.emailLink.count({ where: { userId: user.id } })) >= MAX_OPEN_LINKS) return;
@@ -100,6 +104,7 @@ export async function setPassword(token: string, password: string, requestId: st
     await tx.emailLink.deleteMany({ where: { userId } });
     // Whoever knew the old password is signed out.
     await tx.session.deleteMany({ where: { userId } });
+    if (link.kind === 'invite') await startEmployment(tx, user);
     await recordAsSelf(tx, user, requestId, link.kind === 'invite' ? 'user.joined' : 'user.password_reset');
     return user;
   });

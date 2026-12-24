@@ -14,7 +14,7 @@ import { readList } from '../../lib/list.ts';
 import { publicRoute, route } from '../../lib/route.ts';
 import { checkPassword, confirmEmail, requestLink, setPassword, signUp } from './accounts.ts';
 import { withLink } from './links.ts';
-import { clearSessionCookie, nextStep, startSession, withRoles } from './session.ts';
+import { clearSessionCookie, isShutOut, nextStep, startSession, withAccess, withRoles } from './session.ts';
 import { recordSignIn, toSignInView } from './sign-in-history.ts';
 import { twoFactorRoutes } from './two-factor.ts';
 
@@ -86,14 +86,14 @@ export const authRoutes = [
     const user =
       found &&
       (await withCompany(found.companyId, (tx) =>
-        tx.user.findUnique({ where: { id: found.userId }, include: { company: true, ...withRoles } }),
+        tx.user.findUnique({ where: { id: found.userId }, include: { ...withAccess, ...withRoles } }),
       ));
     const ok = await checkPassword(user?.passwordHash, password);
     if (user?.passwordHash && !ok) {
       await withCompany(user.companyId, (tx) => recordSignIn(tx, req, user, 'wrong_password'));
     }
     // Someone invited, disabled or suspended gets the same answer as a wrong password.
-    if (!user || !ok || user.disabledAt || user.company.suspendedAt) throw new ApiError(401, 'wrong_sign_in');
+    if (!user || !ok || isShutOut(user)) throw new ApiError(401, 'wrong_sign_in');
     // Only someone who knows the password learns this.
     if (!user.emailVerifiedAt) throw new ApiError(403, 'email_not_verified');
 
@@ -118,8 +118,19 @@ export const authRoutes = [
   }),
 
   route('get', '/me', 'password', async ({ me }): Promise<Me> => {
-    const { id, name, email, company, roles, grants, next, twoFactorOn } = me;
-    return { id, name, email, company, roles, grants: next === null ? grants : {}, next, twoFactorOn };
+    const { id, name, email, company, today, employee, roles, grants, next, twoFactorOn } = me;
+    return {
+      id,
+      name,
+      email,
+      company: { id: company.id, name: company.name },
+      today,
+      employeeId: employee?.id ?? null,
+      roles,
+      grants: next === null ? grants : {},
+      next,
+      twoFactorOn,
+    };
   }),
 
   route('get', '/me/sign-ins', 'signed-in', async ({ tx, me, req }) => {

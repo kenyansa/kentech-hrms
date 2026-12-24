@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 const envFile = new URL('../../.env', import.meta.url);
@@ -21,6 +23,7 @@ export default defineConfig({
       WEB_ORIGIN: 'http://localhost:5174',
       ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
       SMTP_HOST: '',
+      FILES_DIR: join(tmpdir(), 'hrms-test-files'),
     },
     globalSetup: './test/global-setup.ts',
     // Password hashing is slow by design, more so on a busy machine.

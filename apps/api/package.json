@@ -6,6 +6,7 @@
     "postinstall": "prisma generate",
     "dev": "tsx watch --env-file=../../.env src/server.ts",
     "start": "tsx src/server.ts",
+    "db:sample": "tsx --env-file=../../.env scripts/sample-company.ts",
     "db:migrate": "prisma migrate deploy",
     "test": "vitest run",
     "typecheck": "tsc -p ."

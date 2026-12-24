@@ -1,7 +1,20 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../src/app.ts';
 import type { Resource, Route } from '../src/lib/route.ts';
-import { addUser, admin, app, type Client, forgetAttempts, newClient, PASSWORD, resetDb, signIn, signUpOwner } from './helpers.ts';
+import {
+  addEmployee,
+  addUser,
+  admin,
+  app,
+  type Client,
+  forgetAttempts,
+  newClient,
+  PASSWORD,
+  resetDb,
+  signIn,
+  signUpOwner,
+  uploadDocument,
+} from './helpers.ts';
 import request from 'supertest';
 
 // Reads the list of routes itself, so a new route is checked here without anyone adding it.
@@ -17,7 +30,7 @@ beforeAll(async () => {
   alpha = (await signUpOwner('Alpha', 'owner@alpha.example')).client;
   beta = (await signUpOwner('Beta', 'owner@beta.example')).client;
   const member = await addUser(alpha, 'employee', 'member@alpha.example');
-  ids = { user: member.id };
+  ids = await oneOfEach(member.id);
 
   const person = await addUser(alpha, 'employee', 'powerless@alpha.example');
   await admin.userRole.deleteMany({ where: { userId: person.id } });
@@ -25,6 +38,54 @@ beforeAll(async () => {
 });
 beforeEach(() => forgetAttempts());
 afterAll(() => admin.$disconnect());
+
+/** One record of every kind in the first company. */
+async function oneOfEach(user: string): Promise<Record<Resource, string>> {
+  const { companyId } = await admin.user.findUniqueOrThrow({ where: { id: user } });
+  const own = { companyId, name: 'Alpha thing' };
+  const employee = await addEmployee(alpha, { legalName: 'Alpha Person', userId: user });
+  const ofPerson = { ...own, employeeId: employee, relationship: 'Sister', phone: '0700 000 000' };
+  const version = await admin.workflowVersion.findFirstOrThrow({ where: { companyId } });
+  const type = await admin.documentType.findFirstOrThrow({ where: { companyId } });
+  const upload = await uploadDocument(alpha, employee, { typeId: type.id });
+  const [branch, department, jobTitle, schedule, holiday, contact, relative, standIn, approval] = await Promise.all([
+    admin.branch.create({ data: own }),
+    admin.department.create({ data: own }),
+    admin.jobTitle.create({ data: own }),
+    admin.workSchedule.create({ data: { ...own, workDays: [1] } }),
+    admin.holiday.create({ data: { ...own, date: new Date('2026-12-25') } }),
+    admin.emergencyContact.create({ data: ofPerson }),
+    admin.relatedPerson.create({ data: ofPerson }),
+    admin.approverStandIn.create({
+      data: {
+        companyId,
+        userId: user,
+        standInId: (await admin.user.findUniqueOrThrow({ where: { email: 'owner@alpha.example' } })).id,
+        startsOn: new Date('2026-01-01'),
+        endsOn: new Date('2026-01-02'),
+      },
+    }),
+    admin.approvalRequest.create({
+      data: { companyId, kind: 'profile_change', subjectId: employee, requesterId: user, versionId: version.id, step: 1 },
+    }),
+  ]);
+  return {
+    user,
+    employee,
+    editableEmployee: employee,
+    document: upload.body.id as string,
+    documentType: type.id,
+    branch: branch.id,
+    department: department.id,
+    jobTitle: jobTitle.id,
+    schedule: schedule.id,
+    holiday: holiday.id,
+    contact: contact.id,
+    relative: relative.id,
+    standIn: standIn.id,
+    approval: approval.id,
+  };
+}
 
 const call = (client: Client, { method, path, resource }: Route) => {
   const url = `/api/v1${path.replace(':id', resource ? ids[resource] : '')}`;
@@ -85,7 +146,7 @@ describe('reading from another company', () => {
       const { status, text } = await call(beta, route);
       expect(status).toBe(200);
       expect(text.toLowerCase()).not.toContain('alpha');
-      expect(text).not.toContain(ids.user);
+      for (const id of Object.values(ids)) expect(text).not.toContain(id);
     },
   );
 });

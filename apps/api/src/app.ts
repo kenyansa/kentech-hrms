@@ -8,10 +8,22 @@ import { ApiError, errorHandler } from './lib/errors.ts';
 import { mount, type Route } from './lib/route.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
+import { approvalRoutes } from './modules/approvals/routes.ts';
+import { documentRoutes } from './modules/documents/routes.ts';
+import { organisationRoutes } from './modules/organisation/routes.ts';
+import { peopleRoutes } from './modules/people/routes.ts';
 import { userRoutes } from './modules/users/routes.ts';
 
 /** Every route in the API. test/every-route.test.ts checks access to each one. */
-export const routes: Route[] = [...authRoutes, ...userRoutes, ...auditRoutes];
+export const routes: Route[] = [
+  ...authRoutes,
+  ...userRoutes,
+  ...organisationRoutes,
+  ...peopleRoutes,
+  ...documentRoutes,
+  ...approvalRoutes,
+  ...auditRoutes,
+];
 
 /** Logs the path without its query, which may hold a name someone searched for. */
 const requestLog: RequestHandler = (req, res, next) => {

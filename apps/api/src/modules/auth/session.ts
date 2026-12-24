@@ -3,9 +3,11 @@ import {
   BUILT_IN_ROLE_DETAILS,
   type BuiltInRole,
   combineGrants,
+  type EmployeeStatus,
   type Grant,
   type Grants,
   type NextStep,
+  todayIn,
 } from '@hrms/shared';
 import { isProduction } from '../../config.ts';
 import { findSession, type Tx, withCompany } from '../../lib/db.ts';
@@ -24,7 +26,11 @@ export interface Current {
   id: string;
   name: string;
   email: string;
-  company: { id: string; name: string };
+  company: { id: string; name: string; timeZone: string };
+  /** Today in the company's time zone. */
+  today: string;
+  /** Their HR record. Someone such as an outside auditor may have none. */
+  employee: { id: string; branchId: string | null; departmentId: string | null } | null;
   roles: string[];
   isOwner: boolean;
   grants: Grants;
@@ -34,6 +40,25 @@ export interface Current {
 }
 
 export const withRoles = { roles: { include: { role: { include: { permissions: true } } } } } as const;
+
+/** What decides whether someone may use the app at all. */
+export const withAccess = {
+  company: true,
+  employee: { select: { id: true, branchId: true, departmentId: true, status: true } },
+} as const;
+
+/** Employment statuses that end access. Worked out each time, so nothing can fall out of step. */
+export const statusesWithoutAccess = (company: { suspendedCanSignIn: boolean }): EmployeeStatus[] =>
+  company.suspendedCanSignIn ? ['exited'] : ['exited', 'suspended'];
+
+export const isShutOut = (user: {
+  disabledAt: Date | null;
+  company: { suspendedAt: Date | null; suspendedCanSignIn: boolean };
+  employee: { status: EmployeeStatus } | null;
+}) =>
+  user.disabledAt !== null ||
+  user.company.suspendedAt !== null ||
+  (user.employee !== null && statusesWithoutAccess(user.company).includes(user.employee.status));
 
 interface RoleRow {
   builtIn: string | null;
@@ -56,20 +81,29 @@ export function nextStep(
 
 const isPrivileged = (roles: RoleRow[]) => roles.some((r) => r.builtIn !== 'employee');
 
+const readToken = (req: Request) => {
+  const token: unknown = req.cookies[COOKIE];
+  return typeof token === 'string' ? token : undefined;
+};
+
+/** A quick look before doing something costly. `openSession` makes the real checks. */
+export async function hasSession(req: Request) {
+  const token = readToken(req);
+  return token !== undefined && (await findSession(hashToken(token))) !== undefined;
+}
+
 /** Runs `work` as the person whose session cookie came with the request, inside their company. */
 export async function openSession<T>(req: Request, work: (tx: Tx, me: Current) => Promise<T>): Promise<T> {
-  const token: unknown = req.cookies[COOKIE];
-  const found = typeof token === 'string' ? await findSession(hashToken(token)) : undefined;
+  const token = readToken(req);
+  const found = token === undefined ? undefined : await findSession(hashToken(token));
   if (!found) throw new ApiError(401, 'not_signed_in');
 
   return withCompany(found.companyId, async (tx) => {
     const session = await tx.session.findUnique({
       where: { id: found.sessionId },
-      include: { user: { include: { company: true, ...withRoles } } },
+      include: { user: { include: { ...withAccess, ...withRoles } } },
     });
-    if (!session || session.user.disabledAt || session.user.company.suspendedAt) {
-      throw new ApiError(401, 'not_signed_in');
-    }
+    if (!session || isShutOut(session.user)) throw new ApiError(401, 'not_signed_in');
     const { user } = session;
     const roles = user.roles.map((r) => r.role);
     const now = Date.now();
@@ -86,7 +120,9 @@ export async function openSession<T>(req: Request, work: (tx: Tx, me: Current) =
       id: user.id,
       name: user.name,
       email: user.email,
-      company: { id: user.company.id, name: user.company.name },
+      company: { id: user.company.id, name: user.company.name, timeZone: user.company.timeZone },
+      today: todayIn(user.company.timeZone),
+      employee: user.employee,
       roles: roles.map((r) => r.name),
       isOwner: roles.some((r) => r.builtIn === 'owner'),
       grants: combineGrants(roles.flatMap(grantsOf)),

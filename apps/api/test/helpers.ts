@@ -1,5 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { BuiltInRole, Me, Page, RoleView, UserView } from '@hrms/shared';
+import {
+  type BuiltInRole,
+  type DocumentTypeView,
+  type Me,
+  type NewEmployeeInput,
+  type Page,
+  type RoleView,
+  todayIn,
+  type UserView,
+} from '@hrms/shared';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -100,4 +110,60 @@ export async function addUser(owner: Client, builtIn: BuiltInRole, email = `${bu
 export async function findUser(client: Client, email: string) {
   const { body } = await client.get('/api/v1/users').query({ search: email }).expect(200);
   return (body as Page<UserView>).items[0]!;
+}
+
+export const TODAY = todayIn('Africa/Nairobi');
+
+const PLACES = { branchId: '', departmentId: '', jobTitleId: '', managerId: '' };
+
+/** Adds an employee record, without a login unless `userId` names one. Returns its ID. */
+export async function addEmployee(
+  hr: Client,
+  { userId, ...input }: { legalName: string; userId?: string } & Partial<NewEmployeeInput>,
+) {
+  const { body } = await hr
+    .post('/api/v1/employees')
+    .send({
+      staffNumber: randomUUID().slice(0, 8),
+      workEmail: '',
+      employmentType: 'permanent',
+      startDate: '2024-01-15',
+      probationEnd: '',
+      invite: false,
+      ...PLACES,
+      ...input,
+    })
+    .expect(200);
+  const id = body.id as string;
+  if (userId) await hr.post(`/api/v1/employees/${id}/login`).send({ userId }).expect(204);
+  return id;
+}
+
+/** Someone who can sign in and has an employee record. */
+export async function addStaff(owner: Client, builtIn: BuiltInRole, name: string, more: Partial<NewEmployeeInput> = {}) {
+  const user = await addUser(owner, builtIn, `${name.toLowerCase()}@alpha.example`);
+  await admin.user.update({ where: { id: user.id }, data: { name } });
+  const employeeId = await addEmployee(owner, { legalName: name, userId: user.id, ...more });
+  await forgetAttempts();
+  return { ...user, employeeId };
+}
+
+/** A small file that really is what it says. */
+export const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF');
+export const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+export async function uploadDocument(client: Client, employeeId: string, query: Record<string, string>) {
+  return client
+    .post(`/api/v1/employees/${employeeId}/documents`)
+    .query({ fileName: 'my id.pdf', ...query })
+    .set('Content-Type', 'application/pdf')
+    .send(PDF);
+}
+
+export async function documentTypeId(client: Client, name: string) {
+  const { body } = await client.get('/api/v1/document-types').expect(200);
+  return (body as DocumentTypeView[]).find((t) => t.name === name)!.id;
 }

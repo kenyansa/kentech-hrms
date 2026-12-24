@@ -2,41 +2,21 @@ import {
   type BuiltInRole,
   holds,
   inviteInput,
-  mayGive,
   type RoleView,
   userRolesInput,
   type UserStatus,
   type UserView,
 } from '@hrms/shared';
 import type { Prisma } from '../../generated/prisma/client.ts';
-import { discardUnverifiedSignUp, type Tx } from '../../lib/db.ts';
 import { sendEmail } from '../../lib/email.ts';
-import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
+import { ApiError } from '../../lib/errors.ts';
 import { readList } from '../../lib/list.ts';
 import { type Context, route } from '../../lib/route.ts';
-import { invitationEmail, twoFactorResetEmail } from '../auth/emails.ts';
+import { twoFactorResetEmail } from '../auth/emails.ts';
 import { newLink } from '../auth/links.ts';
-import { type Current, grantsOf, withRoles } from '../auth/session.ts';
+import { grantsOf, isShutOut, withAccess, withRoles } from '../auth/session.ts';
 import { toSignInView } from '../auth/sign-in-history.ts';
-
-type RoleRow = Parameters<typeof grantsOf>[0];
-const mayGiveRole = (me: Current, role: RoleRow) => mayGive(me.grants, { builtIn: role.builtIn, grants: grantsOf(role) });
-
-/**
- * Loads the roles being given. Nobody can give a permission or scope they do not hold, and
- * everyone but a pure auditor also gets the Employee role.
- */
-async function rolesToGive({ tx, me }: Context, roleIds: string[], alreadyHeld: string[] = []) {
-  const all = await tx.role.findMany({ include: { permissions: true } });
-  const chosen = all.filter((r) => roleIds.includes(r.id));
-  // A role of another company is not in `all`, so it counts as missing.
-  if (chosen.length !== new Set(roleIds).size) throw new ApiError(404, 'not_found');
-  const added = chosen.filter((r) => !alreadyHeld.includes(r.id));
-  if (!added.every((r) => mayGiveRole(me, r))) throw new ApiError(403, 'cannot_give_role');
-  const employee = all.find((r) => r.builtIn === 'employee')!;
-  if (chosen.some((r) => r.builtIn !== 'auditor') && !chosen.includes(employee)) chosen.push(employee);
-  return chosen;
-}
+import { inviteUser, mayGiveRole, requireAnOwner, rolesToGive, sendInvitation, sendOrExplain } from './service.ts';
 
 const isOwner = (user: { roles: { role: { builtIn: string | null } }[] }) =>
   user.roles.some((r) => r.role.builtIn === 'owner');
@@ -53,25 +33,13 @@ async function lockOther({ tx, me, id }: Context) {
   return user;
 }
 
-async function requireAnOwner(tx: Tx) {
-  const owners = await tx.user.count({
-    where: {
-      disabledAt: null,
-      emailVerifiedAt: { not: null },
-      passwordHash: { not: null },
-      roles: { some: { role: { builtIn: 'owner' } } },
-    },
-  });
-  if (owners === 0) throw new ApiError(409, 'last_owner');
-}
-
-function statusOf(user: {
-  disabledAt: Date | null;
+function statusOf(user: Parameters<typeof isShutOut>[0] & {
   passwordHash: string | null;
   emailVerifiedAt: Date | null;
   emailLinks: unknown[];
 }): UserStatus {
   if (user.disabledAt) return 'disabled';
+  if (isShutOut(user)) return 'no_access';
   if (!user.passwordHash) return user.emailLinks.length > 0 ? 'invited' : 'invite_expired';
   return user.emailVerifiedAt ? 'active' : 'unverified';
 }
@@ -92,6 +60,7 @@ export const userRoutes = [
       ...range,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       include: {
+        ...withAccess,
         roles: { include: { role: true }, orderBy: { role: { name: 'asc' } } },
         emailLinks: { where: { kind: 'invite', expiresAt: { gt: new Date() } }, select: { id: true } },
       },
@@ -109,24 +78,8 @@ export const userRoutes = [
   }),
 
   route('post', '/users', 'user.invite', async (context) => {
-    const { tx, me, req, audit, afterCommit } = context;
-    const { name, email, roleIds } = inviteInput.parse(req.body);
-    const roles = await rolesToGive(context, roleIds);
-    const companyId = me.company.id;
-    // A sign-up nobody verified within a day cannot keep hold of someone's address.
-    await discardUnverifiedSignUp(tx, email, 24);
-    const user = await tx.user.create({ data: { companyId, name, email } }).catch((err: unknown) => {
-      throw isUniqueViolation(err) ? new ApiError(409, 'email_taken') : err;
-    });
-    await tx.userRole.createMany({ data: roles.map((r) => ({ companyId, userId: user.id, roleId: r.id })) });
-    await audit({
-      action: 'user.invited',
-      entity: 'user',
-      entityId: user.id,
-      after: { name, email, roles: roles.map((r) => r.name) },
-    });
-    const link = await newLink(tx, user, 'invite');
-    afterCommit(() => sendInvitation(user, me, link));
+    const { name, email, roleIds } = inviteInput.parse(context.req.body);
+    const user = await inviteUser(context, { name, email, roleIds });
     return { id: user.id };
   }),
 
@@ -152,13 +105,13 @@ export const userRoutes = [
     '/users/:id/disable',
     'user.disable',
     async (context) => {
-      const { tx, audit } = context;
+      const { tx, me, audit } = context;
       const user = await lockOther(context);
       if (user.disabledAt) throw new ApiError(409, 'user_changed');
       await tx.user.update({ where: { id: user.id }, data: { disabledAt: new Date() } });
       await tx.session.deleteMany({ where: { userId: user.id } });
       await tx.emailLink.deleteMany({ where: { userId: user.id } });
-      await requireAnOwner(tx);
+      await requireAnOwner(tx, me.company.id);
       await audit({ action: 'user.disabled', entity: 'user', entityId: user.id });
     },
     'user',
@@ -201,7 +154,7 @@ export const userRoutes = [
       await tx.userRole.createMany({
         data: roles.map((r) => ({ companyId: me.company.id, userId: user.id, roleId: r.id })),
       });
-      await requireAnOwner(tx);
+      await requireAnOwner(tx, me.company.id);
       await audit({
         action: 'user.roles_changed',
         entity: 'user',
@@ -257,12 +210,3 @@ export const userRoutes = [
     return toPage(events.map(toSignInView), await tx.signInEvent.count({ where }));
   }),
 ];
-
-const sendInvitation = (user: { name: string; email: string }, me: Context['me'], link: string) =>
-  sendOrExplain(() => sendEmail(invitationEmail(user, me.name, me.company.name, link)));
-
-/** The change is already saved, so say that only the email failed. */
-const sendOrExplain = (send: () => Promise<void>) =>
-  send().catch(() => {
-    throw new ApiError(502, 'email_not_sent');
-  });

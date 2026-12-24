@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import { addDays, BUILT_IN_ROLE_DETAILS, BUILT_IN_ROLES, type BuiltInRole, kenyanHolidays, todayIn } from '@hrms/shared';
+import type { Prisma } from '../src/generated/prisma/client.ts';
+import { toDate } from '../src/lib/dates.ts';
+import { withCompany } from '../src/lib/db.ts';
+import { hashPassword } from '../src/modules/auth/accounts.ts';
+import { giveStartingSetup } from '../src/modules/organisation/setup.ts';
+import { firstEntries } from '../src/modules/people/job.ts';
+
+// A made-up company, the same every time apart from its IDs and dates.
+
+const FIRST = 'Achieng Akinyi Amina Asha Baraka Chebet Daudi Esther Faith Farah Grace Hassan Imani Jabali Jelani Kamau Kiprono Lilian Makena Mercy Mumbi Musa Mwende Nafula Naliaka Neema Njeri Nyambura Omar Otieno Peter Rehema Ruth Salim Samuel Tabitha Wairimu Wanjiku Yusuf Zawadi'.split(' ');
+const LAST = 'Abdi Barasa Chepkoech Gathoni Hussein Juma Karanja Kariuki Kibet Kilonzo Kimani Koech Langat Macharia Maina Mbugua Muli Muthoni Mutiso Mutua Mwangi Ndungu Njoroge Nyongesa Ochieng Odhiambo Okoth Omondi Onyango Rotich Ruto Simiyu Wafula Wambua Waweru'.split(' ');
+
+/** Department, the one above it, approved headcount, and the job titles of its people. */
+const DEPARTMENTS = [
+  ['Operations', null, 95, ['Operations officer', 'Driver', 'Store keeper']],
+  ['Logistics', 'Operations', 45, ['Driver', 'Dispatcher']],
+  ['Warehouse', 'Operations', 35, ['Store keeper', 'Loader']],
+  ['Sales', null, 50, ['Sales representative', 'Account manager']],
+  ['Field sales', 'Sales', 30, ['Sales representative']],
+  ['Finance', null, 16, ['Accountant', 'Accounts clerk']],
+  ['People', null, 10, ['HR officer']],
+  ['Technology', null, 30, ['Software developer', 'Support technician']],
+] as const;
+const BRANCHES = ['Nairobi', 'Mombasa', 'Kisumu'];
+
+export const SAMPLE_PASSWORD = 'baobab shade river';
+
+export async function loadSampleCompany({ domain = 'baobab.example', size = 200 } = {}) {
+  const companyId = randomUUID();
+  const passwordHash = await hashPassword(SAMPLE_PASSWORD);
+  const today = todayIn('Africa/Nairobi');
+  const logins: { email: string; role: BuiltInRole }[] = [];
+
+  await withCompany(companyId, async (tx) => {
+    await tx.company.create({ data: { id: companyId, name: 'Baobab Traders' } });
+    const roles = await tx.role.createManyAndReturn({
+      data: BUILT_IN_ROLES.map((builtIn) => ({ companyId, builtIn, name: BUILT_IN_ROLE_DETAILS[builtIn].name })),
+    });
+    const roleId = (builtIn: BuiltInRole) => roles.find((r) => r.builtIn === builtIn)!.id;
+    await giveStartingSetup(tx, companyId, roleId('hr_admin'));
+
+    const branches = await tx.branch.createManyAndReturn({ data: BRANCHES.map((name) => ({ companyId, name })) });
+    const departmentIds = new Map(DEPARTMENTS.map(([name]) => [name, randomUUID() as string]));
+    await tx.department.createMany({
+      data: DEPARTMENTS.map(([name, parent, approvedHeadcount]) => ({
+        id: departmentIds.get(name)!,
+        companyId,
+        name,
+        parentId: parent && departmentIds.get(parent)!,
+        approvedHeadcount,
+      })),
+    });
+    const titles = ['Managing director', 'Head of department', 'Team lead', ...DEPARTMENTS.flatMap(([, , , jobs]) => jobs)];
+    const jobTitles = await tx.jobTitle.createManyAndReturn({
+      data: [...new Set(titles)].map((name) => ({ companyId, name })),
+    });
+    const titleId = (name: string) => jobTitles.find((t) => t.name === name)!.id;
+    const year = Number(today.slice(0, 4));
+    await tx.holiday.createMany({
+      data: [year, year + 1].flatMap(kenyanHolidays).map(({ name, date }) => ({ companyId, name, date: toDate(date) })),
+    });
+
+    // The director, then a head for each department, a lead for every nine others, then everyone else.
+    const employees: Prisma.EmployeeCreateManyInput[] = [];
+    const heads: string[] = [];
+    const leads: string[][] = DEPARTMENTS.map(() => []);
+    for (let i = 0; i < size; i++) {
+      const id = randomUUID();
+      const d = (i - 1) % DEPARTMENTS.length;
+      const isHead = i > 0 && i <= DEPARTMENTS.length;
+      const isLead = i > DEPARTMENTS.length && Math.floor((i - 1) / DEPARTMENTS.length) % 9 === 1;
+      const [departmentName, , , jobs] = DEPARTMENTS[Math.max(d, 0)]!;
+      const teamLeads = leads[Math.max(d, 0)]!;
+      const legalName = `${FIRST[(i * 7) % FIRST.length]} ${LAST[(i * 11 + Math.floor(i / FIRST.length)) % LAST.length]}`;
+      const startDate = addDays(today, -(200 + ((i * 97) % 2500)));
+      const intern = i % 29 === 28;
+      employees.push({
+        id,
+        companyId,
+        staffNumber: `BT${String(i + 1).padStart(4, '0')}`,
+        legalName,
+        workEmail: `${legalName.toLowerCase().replace(' ', '.')}.${i + 1}@${domain}`,
+        workPhone: `+254 700 ${String(100000 + i * 37).slice(0, 3)} ${String(100000 + i * 37).slice(3)}`,
+        sex: i % 2 ? 'male' : 'female',
+        nationality: 'Kenyan',
+        dateOfBirth: toDate(`${1965 + ((i * 13) % 38)}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`),
+        status: i % 41 === 40 ? 'suspended' : i % 17 === 16 ? 'probation' : 'active',
+        employmentType: intern ? 'intern' : i % 11 === 10 ? 'fixed_term' : 'permanent',
+        startDate: toDate(startDate),
+        probationEnd: i % 17 === 16 ? toDate(addDays(today, 40)) : null,
+        contractEnd: i % 11 === 10 ? toDate(addDays(today, 200)) : null,
+        branchId: branches[i % 5 < 3 ? 0 : (i % 5) - 2]!.id,
+        departmentId: i === 0 ? null : departmentIds.get(departmentName)!,
+        jobTitleId: titleId(i === 0 ? 'Managing director' : isHead ? 'Head of department' : isLead ? 'Team lead' : jobs[i % jobs.length]!),
+        managerId: i === 0 ? null : isHead ? employees[0]!.id! : isLead ? heads[d]! : (teamLeads[i % (teamLeads.length || 1)] ?? heads[d]!),
+      });
+      if (isHead) heads.push(id);
+      if (isLead) teamLeads.push(id);
+    }
+
+    // Logins for one person of each kind: the director, the heads of People, Finance and Logistics, and someone on that team.
+    const inLogistics = 2 + DEPARTMENTS.length * 2;
+    for (const [role, index] of [['owner', 0], ['hr_admin', 7], ['finance', 6], ['manager', 2], ['employee', inLogistics]] as const) {
+      const employee = employees[index];
+      if (!employee) continue;
+      if (role === 'employee') employee.managerId = employees[2]!.id!;
+      employee.status = 'active';
+      employee.probationEnd = null;
+      const email = `${role === 'hr_admin' ? 'hr' : role}@${domain}`;
+      const user = await tx.user.create({
+        data: { companyId, name: employee.legalName, email, passwordHash, emailVerifiedAt: new Date() },
+      });
+      employee.userId = user.id;
+      await tx.userRole.createMany({
+        data: [...new Set([role, 'employee'] as const)].map((r) => ({ companyId, userId: user.id, roleId: roleId(r) })),
+      });
+      logins.push({ email, role });
+    }
+
+    const saved = await tx.employee.createManyAndReturn({ data: employees });
+    await tx.jobHistory.createMany({ data: saved.flatMap((employee) => firstEntries(employee, null)) });
+  });
+  return { companyId, logins };
+}

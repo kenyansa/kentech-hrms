@@ -25,6 +25,27 @@ const MESSAGES = {
   last_owner: 'A company needs at least one active owner.',
   already_joined: 'This person has already joined.',
   user_changed: 'This person has changed since you opened the page. Reload and try again.',
+  name_taken: 'This name is already used.',
+  staff_number_taken: 'Another employee has this staff number.',
+  in_use: 'People or departments still use this. Move them first.',
+  date_not_allowed: 'Choose a date from their start date up to today.',
+  date_in_past: 'Choose today or a later date.',
+  later_change: 'A later change is already recorded. Choose the same date or a later one.',
+  reporting_loop: 'That would make someone report to themselves.',
+  department_loop: 'A department cannot be inside itself.',
+  wrong_status: 'This person’s status cannot change that way.',
+  needs_new_manager: 'Choose who takes over their team.',
+  nothing_changed: 'Nothing is different from what we have.',
+  guardian_needed: 'Name a guardian for each beneficiary under 18.',
+  has_login: 'This person already has a login.',
+  needs_work_email: 'Add their work email first.',
+  no_employee_record: 'You do not have an employee record yet. Ask HR to add one.',
+  request_open: 'You already have a request waiting. Withdraw it first.',
+  request_changed: 'This request has changed since you opened it. Reload and try again.',
+  file_type: 'Upload a PDF, JPEG or PNG file.',
+  file_too_big: 'Files can be up to 10 MB.',
+  own_document: 'Someone else has to check your own documents.',
+  already_checked: 'This document has already been checked or replaced.',
   server_error: 'Something went wrong on our side. Try again.',
 } as const;
 export type ErrorCode = keyof typeof MESSAGES;
@@ -33,15 +54,21 @@ export type ErrorCode = keyof typeof MESSAGES;
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
-  constructor(status: number, code: ErrorCode) {
+  readonly field: string | undefined;
+  /** `field` is the form field it is about, if any. */
+  constructor(status: number, code: ErrorCode, field?: string) {
     super(code);
     this.status = status;
     this.code = code;
+    this.field = field;
   }
 }
 
 export const isUniqueViolation = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
+const isBadReference = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003';
 
 /** For logs. Prisma puts the values of a failed query in its message, so only the stack is kept. */
 export function safeError(err: unknown) {
@@ -62,6 +89,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   const fields: Record<string, string> = {};
   if (err instanceof ApiError) {
     ({ status, code } = err);
+    if (err.field) fields[err.field] = MESSAGES[code];
   } else if (err instanceof ZodError) {
     status = 400;
     code = 'invalid_input';
@@ -69,6 +97,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   } else if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
     status = err.status;
     code = 'invalid_input';
+  } else if (isBadReference(err)) {
+    // An ID in the request names something that does not exist in this company.
+    status = 404;
+    code = 'not_found';
   } else {
     console.error(JSON.stringify({ level: 'error', requestId: res.locals.requestId, error: safeError(err) }));
   }

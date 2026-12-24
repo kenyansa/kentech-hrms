@@ -3,6 +3,7 @@ import { config } from '../../config.ts';
 import { findEmailLink, type Tx, withCompany } from '../../lib/db.ts';
 import { ApiError } from '../../lib/errors.ts';
 import { hashToken, newToken } from '../../lib/tokens.ts';
+import { isShutOut, withAccess } from './session.ts';
 
 const HOUR = 60 * 60 * 1000;
 const LIFETIME: Record<LinkKind, number> = { verify: 24 * HOUR, invite: 72 * HOUR, reset: HOUR };
@@ -40,8 +41,8 @@ export async function withLink<T>(
 }
 
 async function loadLink(tx: Tx, id: string, kinds: LinkKind[]) {
-  const link = await tx.emailLink.findUnique({ where: { id }, include: { user: { include: { company: true } } } });
-  if (!link || !kinds.includes(link.kind) || link.user.disabledAt || link.user.company.suspendedAt) {
+  const link = await tx.emailLink.findUnique({ where: { id }, include: { user: { include: withAccess } } });
+  if (!link || !kinds.includes(link.kind) || isShutOut(link.user)) {
     throw new ApiError(410, 'link_expired');
   }
   return link;
