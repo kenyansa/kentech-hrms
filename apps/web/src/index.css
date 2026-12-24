@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+/* Colours and fonts come from the logo. */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Montserrat Variable', 'Inter Variable', ui-sans-serif, sans-serif;
+  --color-ink: #1a2740;
+  --color-ink-deep: #0f182b;
+  --color-muted: #526077;
+  --color-line: #dde3ea;
+  --color-field: #7b889b;
+  --color-page: #f5f7f9;
+  --color-accent: #0f766e;
+  --color-accent-deep: #0b5f58;
+  --color-accent-soft: #e3f5f2;
+  --color-mint: #5eead4;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-warn: #8a4b08;
+  --color-warn-soft: #fdf1dc;
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+  h1,
+  h2 {
+    @apply font-display font-semibold tracking-tight text-balance;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
