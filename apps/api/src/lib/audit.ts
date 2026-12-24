@@ -4,7 +4,7 @@ import type { Tx } from './db.ts';
 export interface Change {
   /** Such as "user.invited". */
   action: string;
-  entity: 'company' | 'user' | 'role' | 'employee' | 'document' | 'organisation' | 'workflow' | 'approval' | 'leave' | 'claim' | 'payment' | 'report';
+  entity: 'company' | 'user' | 'role' | 'employee' | 'document' | 'organisation' | 'workflow' | 'approval' | 'leave' | 'claim' | 'payment' | 'report' | 'schedule';
   entityId?: string;
   /** Never put passwords, tokens or sensitive fields in these. */
   before?: Prisma.InputJsonValue;

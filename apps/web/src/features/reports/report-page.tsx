@@ -1,11 +1,15 @@
 import type { Period, ReportFilters, ReportResult, ReportSource } from '@hrms/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageTitle, useSignedIn } from '../../components/app-layout.tsx';
+import { Button } from '../../components/button.tsx';
 import { Loading, Notice } from '../../components/notice.tsx';
 import { api, messageOf } from '../../lib/api.ts';
+import { can } from '../../lib/session.ts';
 import { ExportButtons } from './export-buttons.tsx';
 import { PeopleFields, PeriodFields } from './report-filters.tsx';
+import { ScheduleDialog } from './schedule-dialog.tsx';
 import { ReportTable } from './report-table.tsx';
 
 /** What was changed on screen, kept in the address so that it survives a reload and can be sent on. */
@@ -35,13 +39,29 @@ export function ReportPage({ kind }: { kind: 'standard' | 'saved' }) {
   });
   const update = (next: Change) =>
     setParams({ with: JSON.stringify({ ...change, ...next, filters: { ...change.filters, ...next.filters } }) }, { replace: true });
+  const [scheduling, setScheduling] = useState(false);
   const r = result.data;
   return (
     <div className="space-y-5">
       <Link to="/app/reports" className="inline-block py-1 text-sm text-accent underline">
         Reports
       </Link>
-      <PageTitle title={r?.name ?? 'Report'} action={r && <ExportButtons send={(format) => api.post('/reports/exports', { ...source, format })} />} />
+      <PageTitle
+        title={r?.name ?? 'Report'}
+        action={
+          r && (
+            <div className="flex flex-wrap gap-3">
+              {can(me, 'report.schedule') && (
+                <Button look="plain" onClick={() => setScheduling(true)}>
+                  Schedule
+                </Button>
+              )}
+              <ExportButtons send={(format) => api.post('/reports/exports', { ...source, format })} />
+            </div>
+          )
+        }
+      />
+      {scheduling && r && <ScheduleDialog name={r.name} source={source} onClose={() => setScheduling(false)} />}
       {result.error && <Notice kind="error">{messageOf(result.error)}</Notice>}
       {result.isPending && <Loading />}
       {r && (

@@ -34,6 +34,7 @@ export async function keepFile(body: Buffer) {
   await store.put(key, body);
   return key;
 }
+export const readKept = (key: string) => store.get(key);
 export const deleteFile = (key: string) => store.delete(key);
 
 /** What a file really is, from its first bytes. Its name and claimed type prove nothing. */

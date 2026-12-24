@@ -58,6 +58,9 @@ export const companiesWithEmails = async () =>
 export const companiesWithExports = async () =>
   (await db.$queryRaw<{ company_id: string }[]>`SELECT * FROM companies_with_exports()`).map((row) => row.company_id);
 
+export const companiesWithSchedules = async () =>
+  (await db.$queryRaw<{ company_id: string }[]>`SELECT * FROM companies_with_schedules()`).map((row) => row.company_id);
+
 /** Frees an address held by a sign-up that nobody verified. */
 export async function discardUnverifiedSignUp(client: Tx, email: string, olderThanHours: number) {
   await client.$executeRaw`SELECT discard_unverified_sign_up(${email}, make_interval(hours => ${olderThanHours}::int))`;

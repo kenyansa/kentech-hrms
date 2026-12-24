@@ -113,7 +113,7 @@ describe('daily jobs', () => {
     await runDailyJobs();
     const after = await rows();
     expect(after).toBeGreaterThan(0);
-    expect(await admin.jobRun.count({ where: { companyId } })).toBe(5);
+    expect(await admin.jobRun.count({ where: { companyId } })).toBe(6);
     await forgetRuns();
     await Promise.all([runDailyJobs(), runDailyJobs()]);
     expect(await rows()).toBe(after);
@@ -186,7 +186,7 @@ describe('daily jobs', () => {
     await forgetRuns();
     await runDailyJobs();
     const beta = await admin.company.findFirstOrThrow({ where: { name: 'Beta' } });
-    expect(await admin.jobRun.count({ where: { companyId: beta.id } })).toBe(5);
+    expect(await admin.jobRun.count({ where: { companyId: beta.id } })).toBe(6);
     expect(await admin.jobRun.count({ where: { companyId, job: 'approvals' } })).toBe(0);
     await admin.workSchedule.updateMany({ where: { companyId }, data: { isDefault: true } });
   });

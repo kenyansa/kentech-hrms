@@ -10,6 +10,8 @@ export interface Email {
   to: string;
   subject: string;
   text: string;
+  /** Read from the disk only when it is sent. */
+  attachment?: { name: string; type: string; content: Buffer };
 }
 
 export const letter = (to: { name: string; email: string }, subject: string, ...lines: string[]): Email => ({
@@ -24,10 +26,10 @@ const bodyContext = (id: string) => `email:${id}`;
  * Saves emails in the same transaction as the change they are about, so neither can exist without
  * the other. The worker sends them, and tries again if the mail server is down.
  */
-export async function queueEmails(tx: Tx, companyId: string, emails: Email[]) {
+export async function queueEmails(tx: Tx, companyId: string, emails: Email[], attachmentId?: string) {
   const rows = emails.map(({ to, subject, text }) => {
     const id = randomUUID();
-    return { id, companyId, to, subject, body: encrypt(text, bodyContext(id)) };
+    return { id, companyId, to, subject, attachmentId, body: encrypt(text, bodyContext(id)) };
   });
   if (rows.length > 0) await tx.emailOutbox.createMany({ data: rows });
 }
@@ -60,12 +62,17 @@ export async function sendEmail(email: Email) {
   if (config.NODE_ENV === 'test') {
     testInbox.push(email);
   } else if (transport) {
-    await transport.sendMail({ from: { name: 'KenTech HRMS', address: config.MAIL_FROM! }, ...email });
+    const { attachment, ...message } = email;
+    await transport.sendMail({
+      from: { name: 'KenTech HRMS', address: config.MAIL_FROM! },
+      ...message,
+      attachments: attachment && [{ filename: attachment.name, contentType: attachment.type, content: attachment.content }],
+    });
   } else {
     // Development only: production refuses to start without SMTP_HOST.
     await mkdir(mailFolder, { recursive: true });
     const name = `${Date.now()}-${String(saved++).padStart(4, '0')}.txt`;
-    await writeFile(new URL(name, mailFolder), `To: ${email.to}\nSubject: ${email.subject}\n\n${email.text}\n`, {
+    await writeFile(new URL(name, mailFolder), `To: ${email.to}\nSubject: ${email.subject}\n\n${email.text}\n${email.attachment ? `\nAttached: ${email.attachment.name}\n` : ''}`, {
       mode: 0o600,
     });
     console.log(`Email saved in var/mail/${name}`);

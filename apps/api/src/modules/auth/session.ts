@@ -147,6 +147,16 @@ export async function currentFor(tx: Tx, userId: string) {
   return user && !isShutOut(user) ? toCurrent(user, { id: '', verified: true }) : null;
 }
 
+/** Everyone who can sign in now, with what each may do. */
+export async function activeUsers(tx: Tx) {
+  const users = await tx.user.findMany({
+    where: { emailVerifiedAt: { not: null } },
+    include: { ...withAccess, ...withRoles },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+  return users.filter((user) => !isShutOut(user)).map((user) => toCurrent(user, { id: '', verified: true }));
+}
+
 /** Creates a session and returns a function that hands its cookie to the browser. */
 export async function startSession(tx: Tx, user: { id: string; companyId: string }) {
   const token = newToken();

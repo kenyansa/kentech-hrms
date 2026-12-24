@@ -294,11 +294,13 @@ export const leaveRoutes = [
       const portions = portionsOf(request);
       const person = (await loadPeople(tx, me.company.id, [request.employeeId], me.today)).get(request.employeeId)!;
       const booked = request.state === 'approved';
+      const decides =
+        (await tx.employee.count({ where: { AND: [{ id: request.employeeId }, await employeesFor(tx, me, 'leave.approve')] } })) > 0;
       return {
         ...toRequestRow(request),
         isMine,
         // An auditor can check the days without reading what people wrote.
-        note: isMine || adjusts || holds(me.grants, 'leave.approve') ? readNote(request) : null,
+        note: isMine || adjusts || decides ? readNote(request) : null,
         hasDocument: request.fileId !== null,
         canOpenDocument: request.fileId !== null && (isMine || holds(me.grants, 'leave.adjust')),
         approvalId: approval?.id ?? null,

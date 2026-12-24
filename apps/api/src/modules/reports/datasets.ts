@@ -43,6 +43,8 @@ export interface Field<Row> {
   needs?: Permission;
   /** Shown in part on screen. */
   secret?: boolean;
+  /** Never attached to an email, such as a kind of leave, which can tell of an illness. */
+  inside?: boolean;
   choices?: string[];
 }
 
@@ -55,6 +57,8 @@ export interface DatasetSpec<Row> {
   /** What the period means without a date field. Without this, one has to be chosen. */
   undated?: string;
   ofPeople?: boolean;
+  /** The same, for everything in it. */
+  inside?: boolean;
   load: (run: Run) => Promise<Row[]>;
 }
 
@@ -294,7 +298,7 @@ const leaveRequests = list<LeaveRow>({
   undated: 'Leave with any day in the period',
   fields: {
     ...personal<LeaveRow>(),
-    type: { label: 'Kind of leave', type: 'text', value: (r) => r.type.name },
+    type: { label: 'Kind of leave', type: 'text', inside: true, value: (r) => r.type.name },
     startsOn: { label: 'First day', type: 'date', value: (r) => fromDate(r.startsOn) },
     endsOn: { label: 'Last day', type: 'date', value: (r) => fromDate(r.endsOn) },
     days: { label: 'Days', type: 'days', value: (r) => r.days, total: 'sum' },
@@ -350,7 +354,7 @@ const leaveBalances = list<BalanceRow>({
   undated: 'Balances on the last day of the period, or today',
   fields: {
     ...personal<BalanceRow>(),
-    type: { label: 'Kind of leave', type: 'text', value: (r) => r.type },
+    type: { label: 'Kind of leave', type: 'text', inside: true, value: (r) => r.type },
     entitlement: { label: 'Days a year', type: 'days', value: (r) => r.entitlement, total: 'sum' },
     taken: { label: 'Taken this leave year', type: 'days', value: (r) => r.taken, total: 'sum' },
     balance: { label: 'Balance', type: 'days', value: (r) => r.balance, total: 'sum' },
@@ -385,7 +389,7 @@ const leaveLedger = list<LedgerEntryRow>({
   ofPeople: true,
   fields: {
     ...personal<LedgerEntryRow>(),
-    type: { label: 'Kind of leave', type: 'text', value: (r) => r.type.name },
+    type: { label: 'Kind of leave', type: 'text', inside: true, value: (r) => r.type.name },
     date: { label: 'Date', type: 'date', value: (r) => fromDate(r.date) },
     kind: { label: 'Entry', type: 'text', value: (r) => LEDGER[r.kind], choices: words(LEDGER) },
     days: { label: 'Days', type: 'days', value: (r) => r.days, total: 'sum' },
@@ -534,9 +538,9 @@ const payInputs = list<PayRow>({
     ...personal<PayRow>(),
     joined: { label: 'Joined', type: 'date', value: (r) => r.joined },
     left: { label: 'Left', type: 'date', value: (r) => r.left },
-    unpaid: { label: 'Unpaid days', type: 'days', value: (r) => r.unpaid, total: 'sum' },
-    partPaid: { label: 'Half-pay days', type: 'days', value: (r) => r.partPaid, total: 'sum' },
-    deduct: { label: 'Days’ pay to take off', type: 'days', value: (r) => r.deduct, total: 'sum' },
+    unpaid: { label: 'Unpaid days', type: 'days', inside: true, value: (r) => r.unpaid, total: 'sum' },
+    partPaid: { label: 'Half-pay days', type: 'days', inside: true, value: (r) => r.partPaid, total: 'sum' },
+    deduct: { label: 'Days’ pay to take off', type: 'days', inside: true, value: (r) => r.deduct, total: 'sum' },
     claims: { label: 'Approved claims to pay', type: 'money', value: (r) => r.claims, total: 'sum' },
     payTo: { label: 'Pay to', type: 'text', secret: true, value: (r) => (r.who.open ? readSensitive(r.who.e, 'payment') : null) },
   },
@@ -600,6 +604,7 @@ const AREAS: Record<string, string> = {
   claim: 'Claims',
   payment: 'Payments',
   report: 'Reports',
+  schedule: 'Reports',
 };
 const VIEWED = 'Private data viewed';
 const EXCEPTION = 'Exception';
@@ -608,7 +613,7 @@ const EXCEPTIONS = ['user.two_factor_reset', 'user.recovery_code_used', 'payment
 
 type AuditRow = Prisma.AuditLogGetPayload<{ include: { actor: true } }> & { subject: string | null; at: string };
 function areaOf({ action, entity, after }: AuditRow) {
-  if (action.endsWith('_viewed') || action === 'report.exported') return VIEWED;
+  if (action.endsWith('_viewed') || action === 'report.exported' || action === 'report.sent') return VIEWED;
   const alone = typeof after === 'object' && after !== null && 'soleApprover' in after;
   if (alone || EXCEPTIONS.includes(action)) return EXCEPTION;
   if (action === 'user.roles_changed' || action === 'user.invited') return AREAS.role!;
@@ -623,11 +628,12 @@ const actionText = (action: string) => {
 const audit = list<AuditRow>({
   label: 'Audit log',
   permission: 'audit.read',
+  inside: true,
   fields: {
     at: { label: 'When', type: 'time', value: (r) => r.at },
     who: { label: 'Who', type: 'text', value: (r) => r.actor?.name ?? 'Automatic' },
     action: { label: 'What', type: 'text', value: (r) => actionText(r.action) },
-    area: { label: 'Area', type: 'text', value: areaOf, choices: [...Object.values(AREAS), VIEWED, EXCEPTION] },
+    area: { label: 'Area', type: 'text', value: areaOf, choices: [...new Set(Object.values(AREAS)), VIEWED, EXCEPTION] },
     subject: { label: 'About', type: 'text', value: (r) => r.subject },
     // Reasons are left out, because people write private things in them. The log itself has them.
     requestId: { label: 'Request number', type: 'text', value: (r) => r.requestId },

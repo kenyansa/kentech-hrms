@@ -1,6 +1,6 @@
 # 16. One report engine, with the reader's own access
 
-Date: 24 December 2026. Status: accepted.
+Date: 24 December 2026. Status: accepted. Amended by [ADR 18](0018-scheduled-reports.md).
 
 ## Context
 

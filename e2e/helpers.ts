@@ -8,7 +8,7 @@ export const PASSWORD = 'maize kettle orbit';
 const mailFolder = new URL('../var/mail/', import.meta.url);
 
 /** Waits for the worker to send an email to this address, and returns what it says. */
-export async function emailTo(email: string, subject: string) {
+export async function emailTo(email: string, subject: string, timeout?: number) {
   let found: string | undefined;
   await expect
     .poll(() => {
@@ -16,7 +16,7 @@ export async function emailTo(email: string, subject: string) {
         .map((file) => readFileSync(new URL(file, mailFolder), 'utf8'))
         .find((mail) => mail.startsWith(`To: ${email}\nSubject: ${subject}\n`));
       return found;
-    }, `an email to ${email} about “${subject}”`)
+    }, { message: `an email to ${email} about “${subject}”`, timeout })
     .toBeTruthy();
   return found!;
 }

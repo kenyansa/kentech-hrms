@@ -99,7 +99,13 @@ async function oneOfEach(user: string): Promise<Record<Resource, string>> {
   const definition = { dataset: 'employees', columns: ['employee'], period: { name: 'today' }, filters: NO_FILTERS };
   const savedReport = await admin.savedReport.create({ data: { companyId, ownerId: user, name: 'Alpha report', definition } });
   const reportRun = await admin.reportRun.create({ data: { companyId, userId: user, name: 'Alpha report', definition, format: 'xlsx' } });
+  const role = await admin.role.create({ data: own });
+  const mySchedule = await admin.reportSchedule.create({
+    data: { companyId, ownerId: user, savedId: savedReport.id, format: 'pdf', frequency: 'daily', weekday: 1, monthDay: 1, time: '07:00' },
+  });
   return {
+    role: role.id,
+    mySchedule: mySchedule.id,
     mySavedReport: savedReport.id,
     reportExport: reportRun.id,
     expenseCategory: category.id,

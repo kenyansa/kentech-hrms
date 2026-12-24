@@ -14,7 +14,7 @@ export interface News {
    * What the email says. Leave it out for the same sentence. Emails travel further than the app, so
    * they never name a kind of leave.
    */
-  email?: { subject: string; text?: string };
+  email?: { subject: string; text?: string; /** A report to attach. */ attachmentId?: string };
   /** Emailed even to people who turned other emails off. For approvals and security. */
   always?: boolean;
 }
@@ -42,6 +42,7 @@ export async function notify(tx: Tx, companyId: string, userIds: Iterable<string
     users
       .filter((user) => isNew.has(user.id) && (news.always || user.emailUpdates))
       .map((user) => letter(user, news.email?.subject ?? 'News from KenTech HRMS', news.email?.text ?? news.text, link)),
+    news.email?.attachmentId,
   );
 }
 

@@ -2,6 +2,8 @@ import type { EmailOutbox } from '../generated/prisma/client.ts';
 import { companiesWithEmails, withCompany } from '../lib/db.ts';
 import { readBody, sendEmail } from '../lib/email.ts';
 import { safeError } from '../lib/errors.ts';
+import { readKept } from '../lib/files.ts';
+import { exportFile } from '../modules/reports/files.ts';
 
 const MINUTE = 60_000;
 /** Waits between tries. After the last one the email is given up, about a day after the first. */
@@ -25,10 +27,16 @@ const take = (companyId: string) =>
     return tx.emailOutbox.findMany({ where: { id: { in: ids } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   });
 
+const attachmentOf = async ({ companyId, attachmentId }: EmailOutbox) => {
+  if (!attachmentId) return undefined;
+  const file = await withCompany(companyId, (tx) => exportFile(tx, attachmentId));
+  return { name: file.name, type: file.type, content: await readKept(file.storageKey) };
+};
+
 async function send(email: EmailOutbox) {
   let data;
   try {
-    await sendEmail({ to: email.to, subject: email.subject, text: readBody(email) });
+    await sendEmail({ to: email.to, subject: email.subject, text: readBody(email), attachment: await attachmentOf(email) });
     // A sign-in link has no reason to stay once it is in the inbox.
     data = { sentAt: new Date(), body: null };
   } catch (err) {

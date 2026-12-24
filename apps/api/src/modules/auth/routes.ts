@@ -123,7 +123,7 @@ export const authRoutes = [
       id,
       name,
       email,
-      company: { id: company.id, name: company.name },
+      company: { id: company.id, name: company.name, timeZone: company.timeZone, currency: company.currency },
       today,
       employeeId: employee?.id ?? null,
       roles,

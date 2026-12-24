@@ -78,6 +78,9 @@ const MESSAGES = {
   report_fields: 'Something in this report does not fit together. Check its columns and conditions.',
   report_private: 'This report uses private details that you may not see.',
   pdf_too_long: 'This is too long for a PDF. Choose Excel, or a shorter period.',
+  recipient_access: 'Someone here can no longer see this report. Choose the people again.',
+  built_in_role: 'Built-in roles cannot be changed. Copy it, and change the copy.',
+  role_in_use: 'People or approval steps still use this role. Change them first.',
   retry_key_missing: 'Reload the page and try again.',
   server_error: 'Something went wrong on our side. Try again.',
 } as const;

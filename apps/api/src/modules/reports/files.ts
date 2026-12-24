@@ -1,6 +1,8 @@
-import { type Cell, cellText, type FieldType } from '@hrms/shared';
+import { type Cell, cellText, type FieldType, todayIn } from '@hrms/shared';
 import ExcelJS from 'exceljs';
 import type { Table } from './engine.ts';
+import { ApiError } from '../../lib/errors.ts';
+import type { Tx } from '../../lib/db.ts';
 import { toPdf } from './pdf.ts';
 
 /** What a file says about itself. */
@@ -102,3 +104,11 @@ export const FILE_KIND = {
 
 export const makeFile = (format: keyof typeof FILE_KIND, table: Table, cover: Cover, summary: boolean) =>
   format === 'xlsx' ? toExcel(table, cover, summary) : toPdf(table, cover, summary);
+
+/** Where an export is kept, and what to call it. */
+export async function exportFile(tx: Tx, id: string) {
+  const run = await tx.reportRun.findUniqueOrThrow({ where: { id }, include: { company: true } });
+  if (!run.storageKey) throw new ApiError(404, 'not_found');
+  const day = todayIn(run.company.timeZone, run.createdAt);
+  return { storageKey: run.storageKey, type: FILE_KIND[run.format].type, name: `${run.name} ${day}.${run.format}` };
+}

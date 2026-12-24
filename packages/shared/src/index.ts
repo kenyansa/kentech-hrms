@@ -9,4 +9,6 @@ export * from './passwords.ts';
 export * from './people.ts';
 export * from './permissions.ts';
 export * from './reports.ts';
+export * from './roles.ts';
+export * from './schedules.ts';
 export * from './schemas.ts';

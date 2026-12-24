@@ -1,14 +1,12 @@
 import {
   type BuilderSetup,
   type Page,
-  type ReportDefinition,
   reportDefinition,
   type ReportExport,
   reportExportInput,
   type ReportLibrary,
   type ReportResult,
   reportRunInput,
-  type ReportSource,
   savedReportInput,
 } from '@hrms/shared';
 import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
@@ -18,30 +16,10 @@ import { savedReportsFor } from '../../lib/resources.ts';
 import { type Context, route } from '../../lib/route.ts';
 import { checkDefinition, datasetsFor, mayRun, mayUse, runReport } from './engine.ts';
 import { startExport } from './exports.ts';
-import { FILE_KIND } from './files.ts';
+import { exportFile } from './files.ts';
+import { stopSchedulesOf } from './schedules.ts';
+import { resolve } from './source.ts';
 import { STANDARD_REPORTS } from './standard.ts';
-
-/** Finds the report someone chose, with what they changed on screen. */
-async function resolve({ tx, me }: Context, { report, period, filters }: ReportSource): Promise<{ name: string; definition: ReportDefinition }> {
-  const change = (definition: ReportDefinition): ReportDefinition => ({
-    ...definition,
-    period: period ?? definition.period,
-    filters: { ...definition.filters, ...filters },
-  });
-  if (report.kind === 'custom') {
-    // Choosing your own fields is a permission of its own.
-    if (!me.grants['report.build']) throw new ApiError(403, 'forbidden');
-    return { name: report.name || 'Preview', definition: change(report.definition) };
-  }
-  if (report.kind === 'standard') {
-    const standard = STANDARD_REPORTS.find((r) => r.key === report.key);
-    if (!standard) throw new ApiError(404, 'not_found');
-    return { name: standard.name, definition: change(standard.definition) };
-  }
-  const saved = await tx.savedReport.findFirst({ where: { id: report.id, ...savedReportsFor(me) } });
-  if (!saved) throw new ApiError(404, 'not_found');
-  return { name: saved.name, definition: change(reportDefinition.parse(saved.definition)) };
-}
 
 async function setShares({ tx, me }: Context, reportId: string, roleIds: string[]) {
   const roles = await tx.role.count({ where: { id: { in: roleIds } } });
@@ -87,7 +65,7 @@ export const reportRoutes = [
   route('post', '/reports/run', 'report.run', async (context): Promise<ReportResult> => {
     const { tx, me, req } = context;
     const { page, pageSize, ...source } = reportRunInput.parse(req.body);
-    const { name, definition } = await resolve(context, source);
+    const { name, definition } = await resolve(context.tx, context.me, source);
     const table = await runReport(tx, me, definition, { full: false });
     return {
       name,
@@ -107,7 +85,7 @@ export const reportRoutes = [
 
   route('post', '/reports/exports', 'report.run', async (context): Promise<Pick<ReportExport, 'id' | 'state'>> => {
     const { format, ...source } = reportExportInput.parse(context.req.body);
-    const { name, definition } = await resolve(context, source);
+    const { name, definition } = await resolve(context.tx, context.me, source);
     return startExport(context, name, definition, format);
   }),
   route('get', '/reports/exports', 'report.run', async ({ tx, me, req }): Promise<Page<ReportExport>> => {
@@ -130,13 +108,7 @@ export const reportRoutes = [
     'get',
     '/reports/exports/:id/file',
     'report.run',
-    async ({ tx, me, id }) => {
-      const { name, format, storageKey, createdAt } = await tx.reportRun.findUniqueOrThrow({ where: { id } });
-      if (!storageKey) throw new ApiError(404, 'not_found');
-      const { type } = FILE_KIND[format];
-      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: me.company.timeZone }).format(createdAt);
-      return new FileReply({ storageKey, type, name: `${name} ${day}.${format}` }, true);
-    },
+    async ({ tx, id }) => new FileReply(await exportFile(tx, id), true),
     'reportExport',
   ),
 
@@ -178,7 +150,9 @@ export const reportRoutes = [
     'delete',
     '/reports/saved/:id',
     'report.build',
-    async ({ tx, id, audit }) => {
+    async (context) => {
+      const { tx, id, audit } = context;
+      await stopSchedulesOf(context, id);
       const { name } = await tx.savedReport.delete({ where: { id } });
       await audit({ action: 'report.deleted', entity: 'report', entityId: id, before: { name } });
     },

@@ -9,23 +9,14 @@ import { DataTable } from '../../components/data-table.tsx';
 import { ConfirmDialog } from '../../components/form-dialog.tsx';
 import { Loading, Notice } from '../../components/notice.tsx';
 import { Section } from '../../components/section.tsx';
-import { Tabs } from '../../components/tabs.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { useGet } from '../../lib/options.ts';
 import { can } from '../../lib/session.ts';
 import { useList } from '../../lib/use-list.ts';
 import { fileAddress } from './export-buttons.tsx';
+import { ReportTabs } from './report-tabs.tsx';
 
-const ReportTabs = () => (
-  <Tabs
-    label="Reports"
-    items={[
-      { to: '/app/reports', label: 'Reports', end: true },
-      { to: '/app/reports/files', label: 'My files' },
-    ]}
-  />
-);
 const link = 'font-medium text-accent underline';
 
 export function ReportsPage() {
@@ -100,7 +91,7 @@ export function ReportsPage() {
       {deleting && (
         <ConfirmDialog
           title={`Delete “${deleting.name}”?`}
-          text={deleting.roleIds.length > 0 ? 'People you shared it with lose it too. Files made from it stay.' : 'Files made from it stay.'}
+          text={deleting.roleIds.length > 0 ? 'People you shared it with lose it too. Files made from it stay, but schedules of it stop.' : 'Files made from it stay, but schedules of it stop.'}
           label="Delete"
           danger
           run={() => api.delete(`/reports/saved/${deleting.id}`)}
@@ -126,7 +117,7 @@ export function ReportFilesPage() {
   useQuery({ queryKey: ['report files again'], queryFn: () => list.refetch().then(() => null), refetchInterval: 5_000, enabled: waiting ?? false });
   return (
     <>
-      <PageTitle title="My files" intro="Reports you downloaded. Each is kept for 7 days, and only you can open it." />
+      <PageTitle title="My files" intro="Reports you downloaded, or were sent. Each is kept for 7 days, and only you can open it." />
       <ReportTabs />
       <DataTable
         label="My files"

@@ -94,6 +94,9 @@ const RESOURCES = {
   payment: async (tx, id_, me) =>
     tx.payment.findFirst({ where: { id: id_, employee: await employeesFor(tx, me, 'claim.pay') }, ...id }),
   mySavedReport: (tx, id_, me) => tx.savedReport.findFirst({ where: { id: id_, ownerId: me.id }, ...id }),
+  mySchedule: (tx, id_, me) => tx.reportSchedule.findFirst({ where: { id: id_, ownerId: me.id }, ...id }),
+  /** A role that the company made. */
+  role: (tx, id_) => tx.role.findUnique({ where: { id: id_ }, ...id }),
   reportExport: (tx, id_, me) => tx.reportRun.findFirst({ where: { id: id_, userId: me.id }, ...id }),
   approval: async (tx, id_, me) => ((await canSeeRequest(tx, id_, me)) ? { id: id_ } : null),
 } satisfies Record<string, Finder>;

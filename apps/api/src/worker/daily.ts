@@ -8,6 +8,7 @@ import { remind } from '../modules/approvals/notices.ts';
 import { countDays, fromHundredths, project } from '../modules/leave/rules.ts';
 import { settleLeave } from '../modules/leave/service.ts';
 import { hrUsers, notify } from '../modules/notifications/notify.ts';
+import { planAgain } from '../modules/reports/schedules.ts';
 import { displayName } from '../modules/people/job.ts';
 
 // Everything here can run twice without harm: leave is only added if it is missing, and a reminder
@@ -168,13 +169,18 @@ const tidy: Job = async ({ id: companyId }) => {
   for (const { storageKey } of old) await deleteFile(storageKey!);
 };
 
-const JOBS: Record<string, Job> = { leave, approvals, documents, endings, tidy };
+/** Works out the next runs again, because holidays, working days or the time zone may have changed. */
+const schedules: Job = ({ id: companyId }) => withCompany(companyId, (tx) => planAgain(tx, companyId));
+
+const JOBS: Record<string, Job> = { schedules, leave, approvals, documents, endings, tidy };
 
 /**
  * Runs each daily job once for each company and day, in the company's own time zone. Called every
- * minute, so days missed while the server was off are caught up as soon as it is back.
+ * minute, so days missed while the server was off are caught up as soon as it is back. Returns how
+ * many failed.
  */
 export async function runDailyJobs(now = new Date()) {
+  let failed = 0;
   for (const { id, timeZone } of await companiesForDailyJobs()) {
     const today = todayIn(timeZone, now);
     const day = toDate(today);
@@ -186,9 +192,11 @@ export async function runDailyJobs(now = new Date()) {
         await run({ id, today });
         await withCompany(id, (tx) => tx.jobRun.createMany({ data: [{ companyId: id, job, day }], skipDuplicates: true }));
       } catch (err) {
+        failed++;
         // One company's trouble does not stop the others. It is tried again in a minute.
         console.error(JSON.stringify({ level: 'error', job, companyId: id, error: safeError(err) }));
       }
     }
   }
+  return failed;
 }

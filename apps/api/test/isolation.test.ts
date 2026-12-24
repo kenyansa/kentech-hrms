@@ -32,9 +32,9 @@ describe('row-level security', () => {
           AND pg_get_expr(p.polqual, p.polrelid) LIKE '%current_company_id()%'
           AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%current_company_id()%') AS safe
       FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`;
-    // These two hold no company data. Adding a name here needs a good reason.
+    // These hold no company data. Adding a name here needs a good reason.
     const unsafe = tables.filter((t) => !t.safe).map((t) => t.name);
-    expect(unsafe.sort()).toEqual(['_prisma_migrations', 'rate_limit']);
+    expect(unsafe.sort()).toEqual(['_prisma_migrations', 'heartbeat', 'rate_limit']);
   });
 
   it('returns nothing from another company when a query forgets the company filter', async () => {

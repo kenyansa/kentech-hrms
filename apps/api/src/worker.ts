@@ -1,8 +1,10 @@
 import { db } from './lib/db.ts';
+import { beat } from './lib/heartbeat.ts';
 import { safeError } from './lib/errors.ts';
 import { runDailyJobs } from './worker/daily.ts';
 import { sendDueEmails } from './worker/emails.ts';
 import { runExports } from './modules/reports/exports.ts';
+import { runSchedules } from './modules/reports/schedules.ts';
 
 // Background work, in its own process so that a large report never slows the app down. Several can
 // run at once: emails and exports are taken by one worker each, and daily jobs can repeat.
@@ -31,6 +33,7 @@ async function keep(name: string, rest: number, work: () => Promise<unknown>) {
     try {
       await work();
       failures = 0;
+      await beat(name);
     } catch (err) {
       failures++;
       console.error(JSON.stringify({ level: 'error', job: name, error: safeError(err) }));
@@ -42,8 +45,14 @@ async function keep(name: string, rest: number, work: () => Promise<unknown>) {
 
 loops.push(
   keep('emails', 2 * SECOND, sendDueEmails),
-  keep('exports', 3 * SECOND, runExports),
-  keep('daily', 60 * SECOND, () => runDailyJobs()),
+  keep('reports', 3 * SECOND, async () => {
+    await runSchedules();
+    await runExports();
+  }),
+  keep('daily', 60 * SECOND, async () => {
+    // Each failure is already in the log. This one keeps the health check from saying all is well.
+    if ((await runDailyJobs()) > 0) throw new Error('A daily job failed');
+  }),
 );
 console.log('Worker started');
 

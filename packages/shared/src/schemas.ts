@@ -51,7 +51,7 @@ export interface Me {
   id: string;
   name: string;
   email: string;
-  company: { id: string; name: string };
+  company: { id: string; name: string; timeZone: string; currency: string };
   /** Today in the company's time zone. */
   today: string;
   /** Their own HR record, if they have one. */
@@ -96,6 +96,8 @@ export interface RoleView {
   name: string;
   builtIn: BuiltInRole | null;
   grants: Grant[];
+  /** How many users have it. */
+  people: number;
   /** False if it includes something you do not hold yourself. */
   canGive: boolean;
 }

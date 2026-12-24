@@ -1,8 +1,6 @@
 import {
-  type BuiltInRole,
   holds,
   inviteInput,
-  type RoleView,
   userRolesInput,
   type UserStatus,
   type UserView,
@@ -13,9 +11,9 @@ import { ApiError } from '../../lib/errors.ts';
 import { readList } from '../../lib/list.ts';
 import { type Context, route } from '../../lib/route.ts';
 import { twoFactorResetEmail } from '../auth/emails.ts';
-import { grantsOf, isShutOut, withAccess, withRoles } from '../auth/session.ts';
+import { isShutOut, withAccess, withRoles } from '../auth/session.ts';
 import { toSignInView } from '../auth/sign-in-history.ts';
-import { inviteUser, mayGiveRole, requireAnOwner, rolesToGive, sendInvitation } from './service.ts';
+import { inviteUser, requireAnOwner, rolesToGive, sendInvitation } from './service.ts';
 
 const isOwner = (user: { roles: { role: { builtIn: string | null } }[] }) =>
   user.roles.some((r) => r.role.builtIn === 'owner');
@@ -181,17 +179,6 @@ export const userRoutes = [
     },
     'user',
   ),
-
-  route('get', '/roles', 'user.invite', async ({ tx, me }): Promise<RoleView[]> => {
-    const roles = await tx.role.findMany({ include: { permissions: true }, orderBy: { name: 'asc' } });
-    return roles.map((r) => ({
-      id: r.id,
-      name: r.name,
-      builtIn: r.builtIn as BuiltInRole | null,
-      grants: grantsOf(r).map(({ permission, scope }) => ({ permission, scope })),
-      canGive: mayGiveRole(me, r),
-    }));
-  }),
 
   /** Everyone's sign-ins. Only owners manage roles, and the plan gives this to owners. */
   route('get', '/sign-ins', 'role.manage', async ({ tx, req }) => {

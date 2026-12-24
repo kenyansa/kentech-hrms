@@ -36,6 +36,7 @@ import { DocumentsToCheckPage, MissingDocumentsPage, PeoplePage } from './featur
 import { OverviewTab, RecordLayout } from './features/people/record-page.tsx';
 import { BuilderPage } from './features/reports/builder-page.tsx';
 import { ReportPage } from './features/reports/report-page.tsx';
+import { SchedulesPage } from './features/reports/schedules-page.tsx';
 import { ReportFilesPage, ReportsPage } from './features/reports/reports-page.tsx';
 import { AuditPage } from './features/settings/audit-page.tsx';
 import { ClaimSettingsPage } from './features/settings/claims-page.tsx';
@@ -158,6 +159,7 @@ const pages: RouteObject[] = [
       { path: 'claims/:id', element: <ClaimPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'reports/files', element: <ReportFilesPage /> },
+      { path: 'reports/schedules', element: <SchedulesPage /> },
       { path: 'reports/build', element: <BuilderPage /> },
       { path: 'reports/build/:id', element: <BuilderPage /> },
       { path: 'reports/standard/:key', element: <ReportPage kind="standard" /> },

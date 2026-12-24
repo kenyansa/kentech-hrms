@@ -32,6 +32,8 @@ export interface Table {
   hidden: string[];
   /** Whether it holds private details in full. */
   secret: boolean;
+  /** Whether a file of it may leave by email. Anything it uses counts, because a filter tells too. */
+  attachable: boolean;
 }
 
 /** Reports are about others. Data that someone sees only for themselves is not offered. */
@@ -237,5 +239,11 @@ export async function runReport(tx: Tx, me: Current, definition: ReportDefinitio
     notes: await notesFor(tx, me, definition, { from, to }),
     hidden,
     secret: full && fields.some((field) => field.secret),
+    attachable:
+      !spec.inside &&
+      ![...keys, groupBy, sort?.field, dateField, ...conditions.map((c) => c.field)].some((key) => {
+        const field = key ? spec.fields[key]! : undefined;
+        return field && (field.secret || field.inside || field.needs);
+      }),
   };
 }
