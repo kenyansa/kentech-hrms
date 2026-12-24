@@ -1,0 +1,229 @@
+// Every company-owned table has company_id, and foreign keys include it, so the database refuses
+// links across companies. Row-level security, grants and lookup functions are added by hand in
+// the migrations. A new table needs all of them; test/isolation.test.ts checks.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id               String    @id @default(uuid()) @db.Uuid
+  name             String
+  timeZone         String    @default("Africa/Nairobi") @map("time_zone")
+  currency         String    @default("KES")
+  /// Asks plain employees for a second factor too. Everyone else always needs one.
+  requireTwoFactor Boolean   @default(false) @map("require_two_factor")
+  suspendedAt      DateTime? @map("suspended_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  users           User[]
+  sessions        Session[]
+  signInEvents    SignInEvent[]
+  recoveryCodes   RecoveryCode[]
+  emailLinks      EmailLink[]
+  roles           Role[]
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+  auditLog        AuditLog[]
+
+  @@map("company")
+}
+
+/// A login. HR records are separate.
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  name            String
+  /// Always lower case, and unique across all companies.
+  email           String    @unique
+  /// Empty until an invited person chooses one.
+  passwordHash    String?   @map("password_hash")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz
+  disabledAt      DateTime? @map("disabled_at") @db.Timestamptz
+  /// Encrypted. Unconfirmed until totpEnabledAt is set.
+  totpSecret      String?   @map("totp_secret")
+  totpEnabledAt   DateTime? @map("totp_enabled_at") @db.Timestamptz
+  /// Time step of the last code used, so no code works twice.
+  totpLastStep    Int       @default(0) @map("totp_last_step")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sessions      Session[]
+  signInEvents  SignInEvent[]
+  recoveryCodes RecoveryCode[]
+  emailLinks    EmailLink[]
+  roles         UserRole[]
+  auditLog      AuditLog[]
+
+  @@unique([companyId, id])
+  @@map("user")
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  tokenHash  String   @unique @map("token_hash")
+  /// Second factor passed.
+  verified   Boolean  @default(false)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, userId])
+  @@map("session")
+}
+
+enum SignInOutcome {
+  signed_in
+  wrong_password
+  wrong_code
+
+  @@map("sign_in_outcome")
+}
+
+model SignInEvent {
+  id        String        @id @default(uuid()) @db.Uuid
+  companyId String        @map("company_id") @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  outcome   SignInOutcome
+  ip        String
+  userAgent String        @map("user_agent")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, userId, createdAt])
+  @@map("sign_in_event")
+}
+
+/// For someone who has lost their phone. Deleted when used.
+model RecoveryCode {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  codeHash  String   @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, userId, codeHash])
+  @@map("recovery_code")
+}
+
+enum LinkKind {
+  verify
+  invite
+  reset
+
+  @@map("link_kind")
+}
+
+/// A link sent by email. Works once, and is deleted when used.
+model EmailLink {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  kind      LinkKind
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, userId])
+  @@map("email_link")
+}
+
+model Role {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  /// Set on built-in roles. Their permissions come from code, so an update reaches every company.
+  builtIn   String?  @map("built_in")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@unique([companyId, builtIn])
+  @@map("role")
+}
+
+/// Permissions of custom roles only.
+model RolePermission {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  permission String
+  scope      String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role    Role    @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, roleId, permission, scope])
+  @@map("role_permission")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  role    Role    @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, userId, roleId])
+  @@index([companyId, roleId])
+  @@map("user_role")
+}
+
+/// The app can add and read entries, but not change or delete them.
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  /// Empty for background jobs.
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id") @db.Uuid
+  before    Json?
+  after     Json?
+  requestId String?  @map("request_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [companyId, actorId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, entity, entityId])
+  @@map("audit_log")
+}
+
+/// Counts attempts before the company is known, so it belongs to none. Keys are hashed.
+model RateLimit {
+  key     String   @id
+  hits    Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz
+
+  @@map("rate_limit")
+}
