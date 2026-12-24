@@ -1,0 +1,110 @@
+# The whole system. "npm run docker:setup" writes .env.docker, and "npm run docker" starts it.
+name: hrms
+
+x-api: &api
+  image: hrms-api
+  # Built once, by "migrate".
+  pull_policy: never
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # Long enough to finish a report or an email that has started.
+  stop_grace_period: 40s
+  volumes: [files:/data/files]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+  environment:
+    NODE_ENV: ${NODE_ENV:?Run "npm run docker:setup" first}
+    DATABASE_URL: postgresql://hrms_app:${DB_APP_PASSWORD}@db:5432/hrms
+    WEB_ORIGIN: ${WEB_ORIGIN}
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+    SMTP_HOST: ${SMTP_HOST}
+    SMTP_PORT: ${SMTP_PORT}
+    SMTP_USER: ${SMTP_USER}
+    SMTP_PASSWORD: ${SMTP_PASSWORD}
+    MAIL_FROM: ${MAIL_FROM}
+    # Only "web" is in front of the API.
+    TRUST_PROXY: 1
+
+services:
+  # Not reachable from outside: it has no "ports" on purpose.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    shm_size: 128m
+    stop_grace_period: 60s
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./docker/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    healthcheck:
+      # Over the network, which is only open once the first start has made the users.
+      test: pg_isready -h 127.0.0.1 -U postgres -d hrms
+      interval: 3s
+      retries: 40
+    logging: *logging
+
+  # Brings the database up to date, then stops. The rest waits for it.
+  migrate:
+    <<: *api
+    build: { context: ., target: api }
+    pull_policy: build
+    restart: "no"
+    command: [node, ../../node_modules/prisma/build/index.js, migrate, deploy]
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://hrms_owner:${DB_OWNER_PASSWORD}@db:5432/hrms
+    volumes: []
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4100/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      start_period: 40s
+      start_interval: 1s
+
+  worker:
+    <<: *api
+    command: [node, --import, tsx, src/worker.ts]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: hrms-web
+    build: { context: ., target: web }
+    restart: unless-stopped
+    ports:
+      - ${HTTP_PORT}:80
+      - ${HTTPS_PORT}:443
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      # Certificates.
+      - caddy:/data
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  # Catches every email on your own computer, so none is really sent.
+  mail:
+    image: axllent/mailpit:v1.27
+    profiles: [mail]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+    logging: *logging
+
+volumes:
+  db:
+  files:
+  caddy:

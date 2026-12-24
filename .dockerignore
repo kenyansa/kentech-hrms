@@ -1,0 +1,15 @@
+# Everything is left out except what the images need, so a secret or a new folder cannot slip in.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps
+!packages
+!docker
+**/node_modules
+**/dist
+**/generated
+**/test
+**/*.test.ts
+**/.env*
+**/*.log

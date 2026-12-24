@@ -42,3 +42,20 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run docker:setup
+      - run: npm run docker
+      - run: npm run docker:sample
+      # Through Caddy to the API and the database, and the app itself.
+      - run: curl --fail --silent http://localhost:8080/api/health
+      - run: curl --fail --silent --output /dev/null http://localhost:8080/app
+      - if: failure()
+        run: docker compose --env-file .env.docker logs
