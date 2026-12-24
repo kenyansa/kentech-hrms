@@ -17,5 +17,9 @@ Each record explains one decision that would be costly to reverse: what forced i
 | [11](0011-approvals.md) | One approval system for every kind of request | Accepted |
 | [12](0012-files.md) | Uploaded files | Accepted |
 | [13](0013-leave-ledger.md) | Leave balances from a ledger that is only added to | Accepted |
+| [14](0014-claims-and-payments.md) | Claims lock once sent, payments are recorded and not made | Accepted |
+| [15](0015-notifications-and-worker.md) | Emails wait in the database, a worker sends them | Accepted; extends 7 |
+| [16](0016-reports.md) | One report engine, with the reader's own access | Accepted |
+| [17](0017-docker.md) | Docker Compose, one image for the API and the worker | Accepted |
 
 **Adding one.** Copy the headings of an existing record and take the next number. Do not rewrite an accepted record when the decision changes: write a new one, and mark the old one "Replaced by ADR n".
