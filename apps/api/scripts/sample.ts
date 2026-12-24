@@ -19,8 +19,8 @@ const DEPARTMENTS = [
   ['Warehouse', 'Operations', 35, ['Store keeper', 'Loader']],
   ['Sales', null, 50, ['Sales representative', 'Account manager']],
   ['Field sales', 'Sales', 30, ['Sales representative']],
-  ['Finance', null, 16, ['Accountant', 'Accounts clerk']],
-  ['People', null, 10, ['HR officer']],
+  ['Finance', null, 28, ['Accountant', 'Accounts clerk']],
+  ['People', null, 24, ['HR officer']],
   ['Technology', null, 30, ['Software developer', 'Support technician']],
 ] as const;
 const BRANCHES = ['Nairobi', 'Mombasa', 'Kisumu'];

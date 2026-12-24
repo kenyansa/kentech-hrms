@@ -28,7 +28,7 @@ export default defineConfig({
     globalSetup: './test/global-setup.ts',
     // Password hashing is slow by design, more so on a busy machine.
     testTimeout: 20_000,
-    hookTimeout: 20_000,
+    hookTimeout: 60_000,
     // Every file shares one database.
     fileParallelism: false,
   },

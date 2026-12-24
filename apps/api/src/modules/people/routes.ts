@@ -14,6 +14,7 @@ import {
   loginInput,
   newEmployeeInput,
   type OrgChartNode,
+  type PersonRef,
   revealInput,
   sensitiveInput,
   statusChangeInput,
@@ -118,6 +119,21 @@ export const peopleRoutes = [
     }));
     return toPage(items, await tx.employee.count({ where }));
   }),
+
+  /** Every name, for choosing a person. */
+  route('get', '/directory/names', 'signed-in', async ({ tx }): Promise<PersonRef[]> => {
+    const people = await tx.employee.findMany({ where: { status: { not: 'exited' } }, orderBy: byName });
+    return people.map((e) => ({ id: e.id, name: displayName(e) }));
+  }),
+
+  /** Users who have no employee record yet. */
+  route('get', '/unlinked-users', 'user.invite', ({ tx }) =>
+    tx.user.findMany({
+      where: { employee: null, disabledAt: null },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, email: true },
+    }),
+  ),
 
   /** One level of the chart: the people under someone, or those with no manager. */
   route('get', '/org-chart', 'signed-in', async ({ tx, req }): Promise<OrgChartNode[]> => {

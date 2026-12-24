@@ -5,10 +5,12 @@ import { db, findLogin } from '../src/lib/db.ts';
 import { loadSampleCompany, SAMPLE_PASSWORD } from './sample.ts';
 
 if (isProduction) throw new Error('The sample company is for development only');
-if (await findLogin('owner@baobab.example')) {
-  console.log(`The sample company is already here. Sign in as owner@baobab.example with "${SAMPLE_PASSWORD}".`);
+// Another domain adds another company, which the browser tests use to get a fresh one.
+const domain = process.argv[2] ?? 'baobab.example';
+if (await findLogin(`owner@${domain}`)) {
+  console.log(`The sample company is already here. Sign in as owner@${domain} with "${SAMPLE_PASSWORD}".`);
 } else {
-  const { logins } = await loadSampleCompany();
+  const { logins } = await loadSampleCompany({ domain });
   console.log(`Added Baobab Traders, with 200 people. The password for each login is "${SAMPLE_PASSWORD}".`);
   for (const { email, role } of logins) console.log(`  ${email}  (${role})`);
 }
