@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_ROLE_DETAILS, combineGrants, covers, holds, holdsAll, PERMISSIONS } from './permissions.ts';
+import { BUILT_IN_ROLE_DETAILS, combineGrants, covers, holds, holdsAll, mayGive, PERMISSIONS } from './permissions.ts';
 
 const { employee, manager, hr_admin, finance, auditor, owner } = BUILT_IN_ROLE_DETAILS;
 
@@ -54,6 +54,20 @@ describe('holdsAll', () => {
     expect(holdsAll(hr, hr_admin.grants)).toBe(true);
     expect(holdsAll(hr, finance.grants)).toBe(false);
     expect(holdsAll(hr, owner.grants)).toBe(false);
+  });
+
+  it('lets HR give the Manager role, but no other role beyond their own', () => {
+    const role = (builtIn: keyof typeof BUILT_IN_ROLE_DETAILS) => ({
+      builtIn,
+      grants: BUILT_IN_ROLE_DETAILS[builtIn].grants,
+    });
+    const allowed = (['employee', 'manager', 'hr_admin', 'finance', 'auditor', 'owner'] as const).filter((r) =>
+      mayGive(hr, role(r)),
+    );
+    expect(allowed).toEqual(['employee', 'manager', 'hr_admin']);
+    expect(mayGive(combineGrants(finance.grants), role('manager'))).toBe(false);
+    // A company's copy of the Manager role is not the built-in one.
+    expect(mayGive(hr, { builtIn: null, grants: manager.grants })).toBe(false);
   });
 
   it('does not treat a narrow scope as a wider one', () => {

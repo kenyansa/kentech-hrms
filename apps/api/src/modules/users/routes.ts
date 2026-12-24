@@ -1,7 +1,8 @@
 import {
   type BuiltInRole,
-  holdsAll,
+  holds,
   inviteInput,
+  mayGive,
   type RoleView,
   userRolesInput,
   type UserStatus,
@@ -15,8 +16,11 @@ import { readList } from '../../lib/list.ts';
 import { type Context, route } from '../../lib/route.ts';
 import { invitationEmail, twoFactorResetEmail } from '../auth/emails.ts';
 import { newLink } from '../auth/links.ts';
-import { grantsOf, withRoles } from '../auth/session.ts';
+import { type Current, grantsOf, withRoles } from '../auth/session.ts';
 import { toSignInView } from '../auth/sign-in-history.ts';
+
+type RoleRow = Parameters<typeof grantsOf>[0];
+const mayGiveRole = (me: Current, role: RoleRow) => mayGive(me.grants, { builtIn: role.builtIn, grants: grantsOf(role) });
 
 /**
  * Loads the roles being given. Nobody can give a permission or scope they do not hold, and
@@ -28,7 +32,7 @@ async function rolesToGive({ tx, me }: Context, roleIds: string[], alreadyHeld: 
   // A role of another company is not in `all`, so it counts as missing.
   if (chosen.length !== new Set(roleIds).size) throw new ApiError(404, 'not_found');
   const added = chosen.filter((r) => !alreadyHeld.includes(r.id));
-  if (!added.every((r) => holdsAll(me.grants, grantsOf(r)))) throw new ApiError(403, 'cannot_give_role');
+  if (!added.every((r) => mayGiveRole(me, r))) throw new ApiError(403, 'cannot_give_role');
   const employee = all.find((r) => r.builtIn === 'employee')!;
   if (chosen.some((r) => r.builtIn !== 'auditor') && !chosen.includes(employee)) chosen.push(employee);
   return chosen;
@@ -177,14 +181,22 @@ export const userRoutes = [
   route(
     'put',
     '/users/:id/roles',
-    'role.manage',
+    'user.invite',
     async (context) => {
       const { tx, me, req, audit } = context;
       const { roleIds } = userRolesInput.parse(req.body);
       const user = await lockOther(context);
       const held = user.roles.map((r) => r.roleId);
       const roles = await rolesToGive(context, roleIds, held);
-      // Only an owner can remove or add an owner; giving is covered by rolesToGive.
+      if (!holds(me.grants, 'role.manage')) {
+        // HR may make someone a Manager or stop them being one, and change nothing else (ADR 9).
+        const kept = new Set(roles.map((r) => r.id));
+        const changed = [
+          ...roles.filter((r) => !held.includes(r.id)),
+          ...user.roles.map((r) => r.role).filter((r) => !kept.has(r.id)),
+        ];
+        if (!changed.every((r) => r.builtIn === 'manager')) throw new ApiError(403, 'cannot_give_role');
+      }
       await tx.userRole.deleteMany({ where: { userId: user.id } });
       await tx.userRole.createMany({
         data: roles.map((r) => ({ companyId: me.company.id, userId: user.id, roleId: r.id })),
@@ -226,7 +238,7 @@ export const userRoutes = [
       name: r.name,
       builtIn: r.builtIn as BuiltInRole | null,
       grants: grantsOf(r).map(({ permission, scope }) => ({ permission, scope })),
-      canGive: holdsAll(me.grants, grantsOf(r)),
+      canGive: mayGiveRole(me, r),
     }));
   }),
 

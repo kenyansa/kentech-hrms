@@ -1,6 +1,6 @@
 # 3. Permissions with scopes, built-in roles in code
 
-Date: 24 December 2026. Status: accepted.
+Date: 24 December 2026. Status: accepted. Amended by [ADR 9](0009-hr-gives-manager-role.md).
 
 ## Context
 

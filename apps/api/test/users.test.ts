@@ -77,7 +77,7 @@ describe('HR', () => {
   it('cannot give a role that includes something HR does not hold', async () => {
     const hr = (await addUser(owner, 'hr_admin')).client;
     const { body: roles } = (await hr.get('/api/v1/roles').expect(200)) as { body: RoleView[] };
-    expect(roles.filter((r) => r.canGive).map((r) => r.builtIn).sort()).toEqual(['employee', 'hr_admin']);
+    expect(roles.filter((r) => r.canGive).map((r) => r.builtIn).sort()).toEqual(['employee', 'hr_admin', 'manager']);
     for (const role of roles) {
       await hr
         .post('/api/v1/users')
@@ -86,7 +86,23 @@ describe('HR', () => {
     }
   });
 
-  it('cannot disable an owner or change roles', async () => {
+  it('can make someone a Manager and undo it, but change no other role', async () => {
+    const hr = (await addUser(owner, 'hr_admin')).client;
+    const { id } = await addUser(owner, 'employee');
+    const [employee, manager, finance, admins] = await Promise.all(
+      (['employee', 'manager', 'finance', 'hr_admin'] as const).map((r) => roleId(owner, r)),
+    );
+    const change = (roleIds: (string | undefined)[]) => hr.put(`/api/v1/users/${id}/roles`).send({ roleIds });
+    await change([employee, manager]).expect(204);
+    await change([employee, finance]).expect(403);
+    await change([employee, admins]).expect(403);
+    await change([employee]).expect(204);
+    await owner.put(`/api/v1/users/${id}/roles`).send({ roleIds: [finance] }).expect(204);
+    // Taking away a role HR cannot give is refused too.
+    await change([employee]).expect(403);
+  });
+
+  it('cannot disable an owner or change their roles', async () => {
     const hr = (await addUser(owner, 'hr_admin')).client;
     const boss = await findUser(owner, 'owner@alpha.example');
     const { body } = await hr.post(`/api/v1/users/${boss.id}/disable`).expect(403);

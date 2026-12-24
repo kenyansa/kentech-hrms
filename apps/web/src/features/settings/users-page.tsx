@@ -139,7 +139,7 @@ function UserMenu({ user, onChoose }: { user: UserView; onChoose: (open: Open) =
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" className="z-30 min-w-52 rounded-lg border border-line bg-white p-1 shadow-lg">
-          {can(me, 'role.manage') && (
+          {can(me, 'user.invite') && (
             <DropdownMenu.Item className={itemStyle} onSelect={() => onChoose({ kind: 'roles', user })}>
               Change roles
             </DropdownMenu.Item>
@@ -206,7 +206,7 @@ function RoleChoices({ error, kept = [], ...input }: ComponentProps<'input'> & {
         ))}
       </div>
       <p className="mt-1.5 text-sm text-muted">
-        Everyone except an auditor is also an Employee. You can only give roles whose permissions you hold.
+        Everyone except an auditor is also an Employee. Roles you cannot give are greyed out.
       </p>
       {(error || roles.error) && (
         <p role="alert" className="mt-1.5 text-sm text-danger">

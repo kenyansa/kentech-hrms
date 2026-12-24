@@ -140,6 +140,14 @@ export const holdsAll = (grants: Grants, wanted: Iterable<Grant>) =>
     grants[permission]?.some((held) => held === scope || held === 'company'),
   );
 
+/**
+ * Whether someone may give a role to others, or take it away: they hold everything in it, or it is
+ * the built-in Manager role and they run the company's users. That exception is ADR 9.
+ */
+export const mayGive = (grants: Grants, role: { builtIn: string | null; grants: Iterable<Grant> }) =>
+  holdsAll(grants, role.grants) ||
+  (role.builtIn === 'manager' && holdsAll(grants, [{ permission: 'user.invite', scope: 'company' }]));
+
 /** How a record relates to the person asking for it. The caller has already checked the company. */
 export interface Relation {
   own?: boolean;

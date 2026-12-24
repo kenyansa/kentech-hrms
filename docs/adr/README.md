@@ -12,5 +12,6 @@ Each record explains one decision that would be costly to reverse: what forced i
 | [6](0006-route-list.md) | Every route in one list, one transaction per request | Accepted |
 | [7](0007-postgres-and-express.md) | Express and PostgreSQL, without Redis | Accepted |
 | [8](0008-audit-log.md) | An audit log the application cannot rewrite | Accepted |
+| [9](0009-hr-gives-manager-role.md) | HR may give the Manager role | Accepted; amends 3 |
 
 **Adding one.** Copy the headings of an existing record and take the next number. Do not rewrite an accepted record when the decision changes: write a new one, and mark the old one "Replaced by ADR n".
