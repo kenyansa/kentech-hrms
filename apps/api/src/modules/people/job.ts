@@ -13,6 +13,7 @@ import { fromDate, toDate, toDateOrNull } from '../../lib/dates.ts';
 import type { Tx } from '../../lib/db.ts';
 import { ApiError } from '../../lib/errors.ts';
 import type { Context } from '../../lib/route.ts';
+import { endLeave, settleLeave } from '../leave/service.ts';
 import { requireAnOwner } from '../users/service.ts';
 
 // Branch, department, job title, manager and status change by adding dated entries. The employee
@@ -108,6 +109,8 @@ export async function changeJob(context: Context, input: JobChangeInput) {
   await checkDate(tx, employee, changed, input.effectiveDate, me.today);
   const values = Object.fromEntries(changed.map((field) => [COLUMNS[field], input[COLUMNS[field]]]));
   await checkPlaces(tx, values);
+  // What they earned so far was under the policy for their old place.
+  await settleLeave(tx, me, [id]);
   if (input.managerId === id) throw new ApiError(409, 'reporting_loop', 'managerId');
   await tx.employee.update({ where: { id }, data: values });
   if (changed.includes('manager')) await refuseLoop(tx, [id]);
@@ -219,6 +222,8 @@ export async function changeStatus(context: Context, input: StatusChangeInput) {
       // Someone who has left was last here on the day the change takes effect.
       lastDay: input.status === 'exited' ? effectiveDate : leaving ? toDateOrNull(input.lastDay) : null,
       // A rehire starts again. The first period stays in the history.
+      // Months that were passed over may count now, such as when a suspension ends.
+      leaveOpenFrom: employee.leaveOpenFrom < effectiveDate ? employee.leaveOpenFrom : effectiveDate,
       ...(rehired && { startDate: effectiveDate, probationEnd: null, contractEnd: null }),
     },
   });
@@ -243,6 +248,7 @@ export async function changeStatus(context: Context, input: StatusChangeInput) {
     }
     await requireAnOwner(tx, me.company.id);
   }
+  if (input.status === 'exited') await endLeave(context, id, input.effectiveDate);
   await audit({
     action: rehired ? 'employee.rehired' : 'employee.status_changed',
     entity: 'employee',
@@ -262,7 +268,7 @@ export async function startEmployment(tx: Tx, user: { id: string; companyId: str
   const today = todayIn(employee.company.timeZone);
   const status: EmployeeStatus =
     employee.probationEnd && fromDate(employee.probationEnd) >= today ? 'probation' : 'active';
-  await tx.employee.update({ where: { id: employee.id }, data: { status } });
+  await tx.employee.update({ where: { id: employee.id }, data: { status, leaveOpenFrom: employee.startDate } });
   await tx.jobHistory.create({
     data: {
       companyId: user.companyId,

@@ -197,6 +197,7 @@ export const peopleRoutes = [
           userId: user?.id,
           status: invite ? 'invited' : input.probationEnd && input.probationEnd >= me.today ? 'probation' : 'active',
           startDate: toDate(input.startDate),
+          leaveOpenFrom: toDate(input.startDate),
           probationEnd: toDateOrNull(input.probationEnd),
         },
       })

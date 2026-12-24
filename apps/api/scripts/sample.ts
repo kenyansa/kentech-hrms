@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { addDays, BUILT_IN_ROLE_DETAILS, BUILT_IN_ROLES, type BuiltInRole, kenyanHolidays, todayIn } from '@hrms/shared';
-import type { Prisma } from '../src/generated/prisma/client.ts';
-import { toDate } from '../src/lib/dates.ts';
-import { withCompany } from '../src/lib/db.ts';
+import type { Employee, Prisma } from '../src/generated/prisma/client.ts';
+import { fromDate, toDate } from '../src/lib/dates.ts';
+import { type Tx, withCompany } from '../src/lib/db.ts';
 import { hashPassword } from '../src/modules/auth/accounts.ts';
+import { countDays } from '../src/modules/leave/rules.ts';
 import { giveStartingSetup } from '../src/modules/organisation/setup.ts';
 import { firstEntries } from '../src/modules/people/job.ts';
 
@@ -26,6 +27,48 @@ const DEPARTMENTS = [
 const BRANCHES = ['Nairobi', 'Mombasa', 'Kisumu'];
 
 export const SAMPLE_PASSWORD = 'baobab shade river';
+
+/** What everyone had left three months ago, and leave for some of them around today. */
+async function addLeave(tx: Tx, companyId: string, people: Employee[], today: string) {
+  const { id: typeId, policies } = await tx.leaveType.findFirstOrThrow({ where: { law: 'annual' }, include: { policies: true } });
+  const policyId = policies[0]!.id;
+  const admin = await tx.user.findFirstOrThrow({ where: { email: { startsWith: 'hr@' } } });
+  const holidays = new Set((await tx.holiday.findMany()).map((h) => fromDate(h.date)));
+  const from = addDays(today, -90);
+  const ledger: Prisma.LeaveLedgerCreateManyInput[] = [];
+  const requests: Prisma.LeaveRequestCreateManyInput[] = [];
+  const years: Prisma.LeaveRequestYearCreateManyInput[] = [];
+  for (const [i, { id: employeeId }] of people.entries()) {
+    const shared = { companyId, employeeId, typeId, createdById: admin.id };
+    ledger.push({ ...shared, kind: 'opening', item: 'opening', days: 400 + ((i * 50) % 900), date: toDate(from), reason: 'From the old system' });
+    // The people with logins start with a clean calendar.
+    if (i < 20 || i % 6 !== 0) continue;
+    const startsOn = addDays(today, ((i * 5) % 45) - 12);
+    const asked = { startsOn, endsOn: addDays(startsOn, 1 + (i % 9)), half: null };
+    const portions = countDays(asked, 'working_days', { workDays: [1, 2, 3, 4, 5], holidays }, 1);
+    if (portions.length === 0) continue;
+    const id = randomUUID();
+    requests.push({
+      id,
+      companyId,
+      employeeId,
+      typeId,
+      policyId,
+      startsOn: toDate(startsOn),
+      endsOn: toDate(asked.endsOn),
+      days: portions.reduce((sum, p) => sum + p.days, 0),
+      state: 'approved',
+      requestedById: admin.id,
+    });
+    for (const { yearStart, date, days } of portions) {
+      years.push({ companyId, requestId: id, yearStart: toDate(yearStart), date: toDate(date), days });
+      ledger.push({ ...shared, kind: 'taken', item: `taken:${id}:${yearStart}`, days: -days, date: toDate(date), policyId });
+    }
+  }
+  await tx.leaveRequest.createMany({ data: requests });
+  await tx.leaveRequestYear.createMany({ data: years });
+  await tx.leaveLedger.createMany({ data: ledger });
+}
 
 export async function loadSampleCompany({ domain = 'baobab.example', size = 200 } = {}) {
   const companyId = randomUUID();
@@ -89,6 +132,7 @@ export async function loadSampleCompany({ domain = 'baobab.example', size = 200 
         status: i % 41 === 40 ? 'suspended' : i % 17 === 16 ? 'probation' : 'active',
         employmentType: intern ? 'intern' : i % 11 === 10 ? 'fixed_term' : 'permanent',
         startDate: toDate(startDate),
+        leaveOpenFrom: toDate(startDate),
         probationEnd: i % 17 === 16 ? toDate(addDays(today, 40)) : null,
         contractEnd: i % 11 === 10 ? toDate(addDays(today, 200)) : null,
         branchId: branches[i % 5 < 3 ? 0 : (i % 5) - 2]!.id,
@@ -121,6 +165,7 @@ export async function loadSampleCompany({ domain = 'baobab.example', size = 200 
 
     const saved = await tx.employee.createManyAndReturn({ data: employees });
     await tx.jobHistory.createMany({ data: saved.flatMap((employee) => firstEntries(employee, null)) });
+    await addLeave(tx, companyId, saved, today);
   });
   return { companyId, logins };
 }

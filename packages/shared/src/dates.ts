@@ -17,6 +17,14 @@ export function addDays(date: string, days: number) {
   return result.toISOString().slice(0, 10);
 }
 
+/** The same day of the month some months later, or the last day of a month that is too short. */
+export function addMonths(date: string, months: number) {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(year, month + months, 0));
+  last.setUTCDate(Math.min(day, last.getUTCDate()));
+  return last.toISOString().slice(0, 10);
+}
+
 /** Whole years between two dates. */
 export function ageOn(dateOfBirth: string, date: string) {
   const years = Number(date.slice(0, 4)) - Number(dateOfBirth.slice(0, 4));

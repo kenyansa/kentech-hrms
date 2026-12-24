@@ -11,6 +11,7 @@ import { type Current, isShutOut } from '../auth/session.ts';
 
 const withSteps = { version: { include: { steps: { orderBy: { position: 'asc' } } } } } as const;
 type RequestWithSteps = Prisma.ApprovalRequestGetPayload<{ include: typeof withSteps }>;
+type Waiting = Pick<RequestWithSteps, 'id' | 'requesterId' | 'assigneeId' | 'step' | 'version'>;
 
 /** The steps a request goes through, leaving out those it is too small for. */
 const stepsFor = ({ version, amount }: { version: { steps: WorkflowStep[] }; amount: number | null }) =>
@@ -26,7 +27,7 @@ export interface Approvers {
 }
 
 /** Works out who can act on pending requests now, so changes of manager or role are followed. */
-export async function findApprovers(tx: Tx, requests: RequestWithSteps[], today: string) {
+export async function findApprovers(tx: Tx, requests: Waiting[], today: string) {
   const result = new Map<string, Approvers>();
   if (requests.length === 0) return result;
   const users = await tx.user.findMany({
@@ -106,17 +107,31 @@ export async function canSeeRequest(tx: Tx, id: string, me: Current) {
 export const loadRequests = (tx: Tx, where: Prisma.ApprovalRequestWhereInput) =>
   tx.approvalRequest.findMany({ where, include: withSteps, orderBy: [{ waitingSince: 'asc' }, { id: 'asc' }] });
 
+const newestVersion = (tx: Tx, kind: ApprovalKind) =>
+  tx.workflowVersion.findFirstOrThrow({
+    where: { kind },
+    orderBy: { version: 'desc' },
+    include: { steps: { orderBy: { position: 'asc' } } },
+  });
+
+/** The user IDs of who would get a request first, for showing before it is sent. */
+export async function firstApprovers(
+  tx: Tx,
+  { kind, amount, requesterId, today }: { kind: ApprovalKind; amount: number; requesterId: string; today: string },
+) {
+  const version = await newestVersion(tx, kind);
+  const step = stepsFor({ version, amount })[0]!.position;
+  const who = await findApprovers(tx, [{ id: '', requesterId, assigneeId: null, step, version }], today);
+  return who.get('')?.approvers ?? [];
+}
+
 /** Starts a request on the newest version of its workflow. */
 export async function submitRequest(
   { tx, me, audit }: Context,
   { kind, subjectId, amount = null }: { kind: ApprovalKind; subjectId: string; amount?: number | null },
 ) {
   const companyId = me.company.id;
-  const version = await tx.workflowVersion.findFirstOrThrow({
-    where: { kind },
-    orderBy: { version: 'desc' },
-    include: { steps: { orderBy: { position: 'asc' } } },
-  });
+  const version = await newestVersion(tx, kind);
   const first = stepsFor({ version, amount })[0]!;
   const request = await tx.approvalRequest.create({
     data: { companyId, kind, subjectId, requesterId: me.id, versionId: version.id, step: first.position, amount },
@@ -144,14 +159,14 @@ const record = (
   });
 
 /** Sends a returned request round again from its first step, on the version it started with. */
-export async function resubmitRequest(context: Context, id: string) {
+export async function resubmitRequest(context: Context, id: string, amount: number | null = null) {
   const { tx, me, audit } = context;
   const request = await lockRequest(tx, id);
   if (request.state !== 'returned' || request.requesterId !== me.id) throw new ApiError(409, 'request_changed');
-  const step = stepsFor(request)[0]!.position;
+  const step = stepsFor({ ...request, amount })[0]!.position;
   await tx.approvalRequest.update({
     where: { id },
-    data: { state: 'pending', step, assigneeId: null, waitingSince: new Date() },
+    data: { state: 'pending', step, amount, assigneeId: null, waitingSince: new Date() },
   });
   await record(context, { ...request, step }, { action: 'submitted' });
   await audit({ action: `${request.kind}.submitted_again`, entity: 'approval', entityId: id });
@@ -199,6 +214,7 @@ export async function withdraw(context: Context) {
   await record(context, request, { action: 'withdrawn' });
   await tx.approvalRequest.update({ where: { id }, data: { state: 'withdrawn', assigneeId: null } });
   await audit({ action: `${request.kind}.withdrawn`, entity: 'approval', entityId: id });
+  return request;
 }
 
 /** HR hands the current step to someone else. Later steps are not affected. */

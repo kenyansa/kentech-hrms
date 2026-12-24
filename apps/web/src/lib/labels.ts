@@ -71,7 +71,11 @@ export const APPROVAL: Record<ApprovalState, [string, Tone]> = {
   returned: ['Sent back', 'warn'],
   withdrawn: ['Withdrawn', 'plain'],
 };
-export const APPROVAL_KIND: Record<ApprovalKind, string> = { profile_change: 'Change of details' };
+export const APPROVAL_KIND: Record<ApprovalKind, string> = {
+  profile_change: 'Change of details',
+  leave: 'Leave',
+  leave_hr: 'Leave that HR also approves',
+};
 export const APPROVAL_ACTION: Record<ApprovalView['actions'][number]['action'], string> = {
   submitted: 'sent it',
   approved: 'approved it',

@@ -53,6 +53,13 @@ const RESOURCES = {
   documentType: (tx, id_) => tx.documentType.findFirst({ where: { id: id_, archivedAt: null }, ...id }),
   holiday: (tx, id_) => tx.holiday.findUnique({ where: { id: id_ }, ...id }),
   standIn: (tx, id_, me) => tx.approverStandIn.findFirst({ where: { id: id_, userId: me.id }, ...id }),
+  leaveRequest: async (tx, id_, me, access) =>
+    tx.leaveRequest.findFirst({ where: { id: id_, employee: await covered(tx, me, access) }, ...id }),
+  myLeaveRequest: (tx, id_, me) =>
+    tx.leaveRequest.findFirst({ where: { id: id_, requestedById: me.id, employeeId: { in: me.employee ? [me.employee.id] : [] } }, ...id }),
+  leaveType: (tx, id_) => tx.leaveType.findUnique({ where: { id: id_ }, ...id }),
+  leavePolicy: (tx, id_) => tx.leavePolicy.findUnique({ where: { id: id_ }, ...id }),
+  leaveBatch: (tx, id_) => tx.leaveGrantBatch.findUnique({ where: { id: id_ }, ...id }),
   approval: async (tx, id_, me) => ((await canSeeRequest(tx, id_, me)) ? { id: id_ } : null),
 } satisfies Record<string, Finder>;
 

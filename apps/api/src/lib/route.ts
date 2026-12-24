@@ -104,6 +104,16 @@ export function route(
   };
 }
 
+/**
+ * The key the browser made up for this action. Actions that hand out leave need one, so that a
+ * retry after a lost reply does not happen twice.
+ */
+export function retryKey(req: Request) {
+  const key = z.uuid().safeParse(req.get('Idempotency-Key'));
+  if (!key.success) throw new ApiError(400, 'retry_key_missing');
+  return key.data;
+}
+
 const parseFile = express.raw({ type: [...FILE_TYPES], limit: MAX_FILE_BYTES }) as RequestHandler;
 
 /**

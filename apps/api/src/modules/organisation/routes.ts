@@ -19,6 +19,7 @@ import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
 import { type Context, route } from '../../lib/route.ts';
 import { lockCompany } from '../people/job.ts';
 import { departmentsWithin } from '../people/scope.ts';
+import { recountLeave, settleLeave } from '../leave/service.ts';
 import { requireAnOwner } from '../users/service.ts';
 
 const uniqueName = (err: unknown) => {
@@ -106,6 +107,15 @@ export const organisationRoutes = [
   route('put', '/company', 'company.settings', async ({ tx, me, req, audit }) => {
     const data = companyInput.parse(req.body);
     const before = await tx.company.findUniqueOrThrow({ where: { id: me.company.id } });
+    if (before.suspendedEarnsLeave !== data.suspendedEarnsLeave) {
+      // Credits so far follow the old choice.
+      const people = await tx.employee.findMany({ select: { id: true } });
+      await settleLeave(
+        tx,
+        me,
+        people.map((e) => e.id),
+      );
+    }
     await tx.company.update({ where: { id: me.company.id }, data });
     await requireAnOwner(tx, me.company.id);
     await audit({
@@ -228,13 +238,16 @@ export const organisationRoutes = [
     const holidays = await tx.holiday.findMany({ orderBy: [{ date: 'asc' }, { name: 'asc' }] });
     return holidays.map(({ id, name, date, branchId }) => ({ id, name, date: fromDate(date), branchId }));
   }),
-  route('post', '/holidays', 'company.settings', async ({ tx, me, req, audit }) => {
+  route('post', '/holidays', 'company.settings', async (context) => {
+    const { tx, me, req, audit } = context;
     const { date, ...rest } = holidayInput.parse(req.body);
     const { id } = await tx.holiday.create({ data: { companyId: me.company.id, date: toDate(date), ...rest } });
     await audit({ action: 'organisation.holiday_added', entity: 'organisation', entityId: id, after: { date, ...rest } });
+    return { recounted: await recountLeave(context, [date]) };
   }),
   /** Adds Kenya's holidays for a year, leaving out days that already have one for everyone. */
-  route('post', '/holidays/kenya', 'company.settings', async ({ tx, me, req, audit }) => {
+  route('post', '/holidays/kenya', 'company.settings', async (context) => {
+    const { tx, me, req, audit } = context;
     const { year } = holidayYearInput.parse(req.body);
     await lockCompany({ tx, me });
     const existing = await tx.holiday.findMany({
@@ -246,13 +259,18 @@ export const organisationRoutes = [
       data: added.map(({ date, name }) => ({ companyId: me.company.id, name, date: toDate(date) })),
     });
     await audit({ action: 'organisation.holidays_added', entity: 'organisation', after: { year, added: added.length } });
-    return { added: added.length };
+    const recounted = await recountLeave(
+      context,
+      added.map((h) => h.date),
+    );
+    return { added: added.length, recounted };
   }),
   route(
     'delete',
     '/holidays/:id',
     'company.settings',
-    async ({ tx, id, audit }) => {
+    async (context) => {
+      const { tx, id, audit } = context;
       const { name, date } = await tx.holiday.delete({ where: { id } });
       await audit({
         action: 'organisation.holiday_removed',
@@ -260,6 +278,7 @@ export const organisationRoutes = [
         entityId: id,
         before: { name, date: fromDate(date) },
       });
+      return { recounted: await recountLeave(context, [fromDate(date)]) };
     },
     'holiday',
   ),

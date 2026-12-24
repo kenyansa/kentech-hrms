@@ -10,6 +10,8 @@ import { auditRoutes } from './modules/audit/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { approvalRoutes } from './modules/approvals/routes.ts';
 import { documentRoutes } from './modules/documents/routes.ts';
+import { leaveRoutes } from './modules/leave/routes.ts';
+import { leaveSetupRoutes } from './modules/leave/setup-routes.ts';
 import { organisationRoutes } from './modules/organisation/routes.ts';
 import { peopleRoutes } from './modules/people/routes.ts';
 import { userRoutes } from './modules/users/routes.ts';
@@ -21,6 +23,8 @@ export const routes: Route[] = [
   ...organisationRoutes,
   ...peopleRoutes,
   ...documentRoutes,
+  ...leaveRoutes,
+  ...leaveSetupRoutes,
   ...approvalRoutes,
   ...auditRoutes,
 ];

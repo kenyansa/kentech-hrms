@@ -46,6 +46,26 @@ const MESSAGES = {
   file_too_big: 'Files can be up to 10 MB.',
   own_document: 'Someone else has to check your own documents.',
   already_checked: 'This document has already been checked or replaced.',
+  leave_not_offered: 'This kind of leave is not open to them.',
+  not_eligible: 'The policy does not cover them for this leave yet.',
+  outside_employment: 'Choose dates while they work here.',
+  leave_dates: 'Choose a date nearer to today.',
+  no_working_days: 'There are no working days in these dates.',
+  no_half_days: 'This leave cannot be taken in half days.',
+  leave_too_long: 'This is longer than the policy allows.',
+  too_little_notice: 'This leave needs more notice.',
+  insufficient_balance: 'There are not enough days for this.',
+  overlapping_leave: 'There is already leave on some of these days.',
+  document_needed: 'Attach a document for this leave.',
+  leave_started: 'This leave has started. Ask HR to change it.',
+  leave_type_fixed: 'To change the kind of leave, withdraw this request and send a new one.',
+  shorten_dates: 'Choose a day within the leave, before its last day.',
+  opening_set: 'The opening balance is already set. Add an adjustment.',
+  below_law: 'This gives less than the law. Say why to save it anyway.',
+  leave_year_fixed: 'The leave year cannot change once leave has been recorded.',
+  no_balance_kept: 'This kind of leave has no balance.',
+  already_reversed: 'This has already been reversed.',
+  retry_key_missing: 'Reload the page and try again.',
   server_error: 'Something went wrong on our side. Try again.',
 } as const;
 export type ErrorCode = keyof typeof MESSAGES;
@@ -69,6 +89,8 @@ export const isUniqueViolation = (err: unknown) =>
 
 const isBadReference = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003';
+
+export const messageOf = (code: ErrorCode) => MESSAGES[code];
 
 /** For logs. Prisma puts the values of a failed query in its message, so only the stack is kept. */
 export function safeError(err: unknown) {

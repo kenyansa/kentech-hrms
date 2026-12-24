@@ -20,6 +20,8 @@ model Company {
   requireTwoFactor    Boolean   @default(false) @map("require_two_factor")
   suspendedCanSignIn  Boolean   @default(false) @map("suspended_can_sign_in")
   suspendedEarnsLeave Boolean   @default(true) @map("suspended_earns_leave")
+  /// The month leave years start in. Fixed once any leave is recorded.
+  leaveYearStartMonth Int       @default(1) @map("leave_year_start_month")
   suspendedAt         DateTime? @map("suspended_at") @db.Timestamptz
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
@@ -54,6 +56,13 @@ model Company {
   approvalActions     ApprovalAction[]
   standIns            ApproverStandIn[]
 
+  leaveTypes        LeaveType[]
+  leavePolicies     LeavePolicy[]
+  leaveRequests     LeaveRequest[]
+  leaveRequestYears LeaveRequestYear[]
+  leaveLedger       LeaveLedger[]
+  leaveGrantBatches LeaveGrantBatch[]
+
   @@map("company")
 }
 
@@ -83,19 +92,24 @@ model User {
   roles         UserRole[]
   auditLog      AuditLog[]
 
-  employee         Employee?
-  jobChanges       JobHistory[]
-  files            File[]
-  uploaded         Document[]           @relation("uploaded")
-  verified         Document[]           @relation("verified")
-  beneficiaries    BeneficiaryVersion[]
-  workflowSteps    WorkflowStep[]
-  approvalRequests ApprovalRequest[]    @relation("requester")
-  movedToMe        ApprovalRequest[]    @relation("assignee")
-  approvalActions  ApprovalAction[]     @relation("actor")
-  actedFor         ApprovalAction[]     @relation("on_behalf_of")
-  away             ApproverStandIn[]    @relation("away")
-  standsIn         ApproverStandIn[]    @relation("stand_in")
+  employee             Employee?
+  jobChanges           JobHistory[]
+  files                File[]
+  uploaded             Document[]           @relation("uploaded")
+  verified             Document[]           @relation("verified")
+  beneficiaries        BeneficiaryVersion[]
+  workflowSteps        WorkflowStep[]
+  approvalRequests     ApprovalRequest[]    @relation("requester")
+  movedToMe            ApprovalRequest[]    @relation("assignee")
+  approvalActions      ApprovalAction[]     @relation("actor")
+  actedFor             ApprovalAction[]     @relation("on_behalf_of")
+  away                 ApproverStandIn[]    @relation("away")
+  standsIn             ApproverStandIn[]    @relation("stand_in")
+  leavePolicies        LeavePolicy[]
+  leaveRequests        LeaveRequest[]
+  leaveLedger          LeaveLedger[]
+  leaveBatches         LeaveGrantBatch[]    @relation("leave_batch_created")
+  leaveBatchesReversed LeaveGrantBatch[]    @relation("leave_batch_reversed")
 
   @@unique([companyId, id])
   @@map("user")
@@ -275,9 +289,10 @@ model Branch {
   archivedAt DateTime? @map("archived_at") @db.Timestamptz
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  employees Employee[]
-  holidays  Holiday[]
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees     Employee[]
+  holidays      Holiday[]
+  leavePolicies LeavePolicy[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -294,10 +309,11 @@ model Department {
   archivedAt        DateTime? @map("archived_at") @db.Timestamptz
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  parent    Department?  @relation("tree", fields: [companyId, parentId], references: [companyId, id], onDelete: NoAction)
-  children  Department[] @relation("tree")
-  employees Employee[]
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent        Department?   @relation("tree", fields: [companyId, parentId], references: [companyId, id], onDelete: NoAction)
+  children      Department[]  @relation("tree")
+  employees     Employee[]
+  leavePolicies LeavePolicy[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -434,6 +450,8 @@ model Employee {
   noticeDate     DateTime?      @map("notice_date") @db.Date
   lastDay        DateTime?      @map("last_day") @db.Date
   leavingNotes   String?        @map("leaving_notes")
+  /// Automatic leave credits dated before this are final. The rest are still worked out each time.
+  leaveOpenFrom  DateTime       @map("leave_open_from") @db.Date
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
 
   company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -451,6 +469,8 @@ model Employee {
   beneficiaryVersions BeneficiaryVersion[]
   profileChanges      ProfileChange[]
   documents           Document[]
+  leaveRequests       LeaveRequest[]
+  leaveLedger         LeaveLedger[]
 
   @@unique([companyId, id])
   @@unique([companyId, userId])
@@ -609,10 +629,11 @@ model File {
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  uploadedBy User       @relation(fields: [companyId, uploadedById], references: [companyId, id], onDelete: NoAction)
-  documents  Document[]
-  photoOf    Employee[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  uploadedBy    User           @relation(fields: [companyId, uploadedById], references: [companyId, id], onDelete: NoAction)
+  documents     Document[]
+  photoOf       Employee[]
+  leaveRequests LeaveRequest[]
 
   @@unique([companyId, id])
   @@map("file")
@@ -833,4 +854,272 @@ model ApproverStandIn {
   @@unique([companyId, id])
   @@index([companyId, userId])
   @@map("approver_stand_in")
+}
+
+enum LeaveUnit {
+  working_days
+  calendar_days
+  calendar_months
+
+  @@map("leave_unit")
+}
+
+enum LeaveEarned {
+  monthly
+  yearly
+  manual
+  per_event
+  no_balance
+
+  @@map("leave_earned")
+}
+
+enum LeaveJoiners {
+  share
+  full
+
+  @@map("leave_joiners")
+}
+
+enum CarryOver {
+  none
+  limited
+  unlimited
+
+  @@map("carry_over")
+}
+
+enum LeaveApproval {
+  leave
+  leave_hr
+
+  @@map("leave_approval")
+}
+
+enum HalfDay {
+  morning
+  afternoon
+
+  @@map("half_day")
+}
+
+enum LeaveState {
+  pending
+  approved
+  returned
+  rejected
+  withdrawn
+  cancelled
+
+  @@map("leave_state")
+}
+
+enum LedgerKind {
+  opening
+  accrual
+  grant
+  carry_out
+  carry_in
+  taken
+  returned
+  expired
+  adjustment
+
+  @@map("ledger_kind")
+}
+
+model LeaveType {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  /// Which part of the Employment Act it is checked against, such as "annual".
+  law       String?
+  /// One that is off keeps its history but cannot be asked for.
+  isActive  Boolean  @default(true) @map("is_active")
+  position  Int      @default(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  policies LeavePolicy[]
+  requests LeaveRequest[]
+  ledger   LeaveLedger[]
+  batches  LeaveGrantBatch[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("leave_type")
+}
+
+/// Never changed. A new version with a later start date replaces an old one.
+model LeavePolicy {
+  id               String          @id @default(uuid()) @db.Uuid
+  companyId        String          @map("company_id") @db.Uuid
+  typeId           String          @map("type_id") @db.Uuid
+  /// Versions of one policy share this.
+  seriesId         String          @map("series_id") @db.Uuid
+  version          Int
+  /// Empty for the policy a company starts with, which covers all time.
+  startsOn         DateTime?       @map("starts_on") @db.Date
+  /// From this version's start, the policy covers nobody.
+  ended            Boolean         @default(false)
+  // Who it covers. Empty means everyone.
+  branchId         String?         @map("branch_id") @db.Uuid
+  departmentId     String?         @map("department_id") @db.Uuid
+  employmentType   EmploymentType? @map("employment_type")
+  priority         Int             @default(0)
+  /// Hundredths of a day, or of a month.
+  days             Int
+  unit             LeaveUnit
+  earned           LeaveEarned
+  joiners          LeaveJoiners
+  /// [{ "days": 7, "percent": 100 }, { "days": null, "percent": 50 }]
+  payBands         Json            @map("pay_bands")
+  minServiceMonths Int             @map("min_service_months")
+  sex              Sex?
+  carryOver        CarryOver       @map("carry_over")
+  /// Hundredths of a day.
+  carryMax         Int?            @map("carry_max")
+  carryMonths      Int?            @map("carry_months")
+  /// Hundredths of a day below zero that are allowed.
+  overdraw         Int
+  halfDays         Boolean         @map("half_days")
+  noticeDays       Int             @map("notice_days")
+  documentAfter    Int?            @map("document_after")
+  approval         LeaveApproval
+  /// Why it gives less than the law, if it does.
+  legalReason      String?         @map("legal_reason")
+  createdById      String?         @map("created_by_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type       LeaveType      @relation(fields: [companyId, typeId], references: [companyId, id], onDelete: NoAction)
+  branch     Branch?        @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: NoAction)
+  department Department?    @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: NoAction)
+  createdBy  User?          @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction)
+  requests   LeaveRequest[]
+  ledger     LeaveLedger[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, seriesId, version])
+  @@index([companyId, typeId])
+  @@map("leave_policy")
+}
+
+model LeaveRequest {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String     @map("company_id") @db.Uuid
+  employeeId     String     @map("employee_id") @db.Uuid
+  typeId         String     @map("type_id") @db.Uuid
+  policyId       String     @map("policy_id") @db.Uuid
+  startsOn       DateTime   @map("starts_on") @db.Date
+  endsOn         DateTime   @map("ends_on") @db.Date
+  half           HalfDay?
+  /// Hundredths of a day, over all years.
+  days           Int
+  state          LeaveState @default(pending)
+  /// Encrypted, because people write medical reasons here.
+  note           String?
+  fileId         String?    @map("file_id") @db.Uuid
+  requestedById  String     @map("requested_by_id") @db.Uuid
+  /// From the browser, so a retry does not send it twice.
+  idempotencyKey String?    @map("idempotency_key") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee    Employee           @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  type        LeaveType          @relation(fields: [companyId, typeId], references: [companyId, id], onDelete: NoAction)
+  policy      LeavePolicy        @relation(fields: [companyId, policyId], references: [companyId, id], onDelete: NoAction)
+  file        File?              @relation(fields: [companyId, fileId], references: [companyId, id], onDelete: NoAction)
+  requestedBy User               @relation(fields: [companyId, requestedById], references: [companyId, id], onDelete: NoAction)
+  years       LeaveRequestYear[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, fileId])
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, employeeId, startsOn])
+  @@index([companyId, state, startsOn])
+  @@map("leave_request")
+}
+
+/// The days a request uses in each leave year.
+model LeaveRequestYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  requestId String   @map("request_id") @db.Uuid
+  yearStart DateTime @map("year_start") @db.Date
+  /// The first day charged in that year.
+  date      DateTime @db.Date
+  /// Hundredths of a day.
+  days      Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  request LeaveRequest @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, requestId, yearStart])
+  @@map("leave_request_year")
+}
+
+/// Only added to. A balance is the sum of the rows dated up to that day.
+model LeaveLedger {
+  id          String     @id @default(uuid()) @db.Uuid
+  companyId   String     @map("company_id") @db.Uuid
+  employeeId  String     @map("employee_id") @db.Uuid
+  typeId      String     @map("type_id") @db.Uuid
+  kind        LedgerKind
+  /// Hundredths of a day. Negative takes away.
+  days        Int
+  date        DateTime   @db.Date
+  /// The last day these days can be used.
+  expiresOn   DateTime?  @map("expires_on") @db.Date
+  /// What the row is about, such as "month:2026-04-01". With the sequence it is unique, so nothing
+  /// can be credited twice. A later sequence corrects or cancels an earlier one.
+  item        String
+  sequence    Int        @default(0)
+  policyId    String?    @map("policy_id") @db.Uuid
+  batchId     String?    @map("batch_id") @db.Uuid
+  reason      String?
+  /// Empty for automatic rows.
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee         @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  type      LeaveType        @relation(fields: [companyId, typeId], references: [companyId, id], onDelete: NoAction)
+  policy    LeavePolicy?     @relation(fields: [companyId, policyId], references: [companyId, id], onDelete: NoAction)
+  batch     LeaveGrantBatch? @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: NoAction)
+  createdBy User?            @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeId, typeId, item, sequence], map: "leave_ledger_unique_key")
+  @@index([companyId, batchId])
+  @@map("leave_ledger")
+}
+
+model LeaveGrantBatch {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  typeId         String    @map("type_id") @db.Uuid
+  /// Hundredths of a day for each person.
+  days           Int
+  date           DateTime  @db.Date
+  expiresOn      DateTime? @map("expires_on") @db.Date
+  reason         String
+  people         Int
+  createdById    String    @map("created_by_id") @db.Uuid
+  idempotencyKey String?   @map("idempotency_key") @db.Uuid
+  reversedAt     DateTime? @map("reversed_at") @db.Timestamptz
+  reversedById   String?   @map("reversed_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type       LeaveType     @relation(fields: [companyId, typeId], references: [companyId, id], onDelete: NoAction)
+  createdBy  User          @relation("leave_batch_created", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction)
+  reversedBy User?         @relation("leave_batch_reversed", fields: [companyId, reversedById], references: [companyId, id], onDelete: NoAction)
+  ledger     LeaveLedger[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, idempotencyKey])
+  @@map("leave_grant_batch")
 }

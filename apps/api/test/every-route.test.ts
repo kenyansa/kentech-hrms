@@ -69,8 +69,30 @@ async function oneOfEach(user: string): Promise<Record<Resource, string>> {
       data: { companyId, kind: 'profile_change', subjectId: employee, requesterId: user, versionId: version.id, step: 1 },
     }),
   ]);
+  const leaveType = await admin.leaveType.findFirstOrThrow({ where: { companyId } });
+  const leavePolicy = await admin.leavePolicy.findFirstOrThrow({ where: { companyId, typeId: leaveType.id } });
+  const ofLeave = { companyId, typeId: leaveType.id, days: 100, date: new Date('2026-01-01') };
+  const leaveBatch = await admin.leaveGrantBatch.create({ data: { ...ofLeave, reason: 'Alpha', people: 1, createdById: user } });
+  const leaveRequest = await admin.leaveRequest.create({
+    data: {
+      companyId,
+      employeeId: employee,
+      typeId: leaveType.id,
+      policyId: leavePolicy.id,
+      startsOn: new Date('2026-12-01'),
+      endsOn: new Date('2026-12-31'),
+      days: 100,
+      state: 'approved',
+      requestedById: user,
+    },
+  });
   return {
     user,
+    leaveType: leaveType.id,
+    leavePolicy: leavePolicy.id,
+    leaveBatch: leaveBatch.id,
+    leaveRequest: leaveRequest.id,
+    myLeaveRequest: leaveRequest.id,
     employee,
     editableEmployee: employee,
     document: upload.body.id as string,

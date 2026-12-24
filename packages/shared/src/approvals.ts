@@ -3,7 +3,7 @@ import { dateOnly } from './dates.ts';
 import { reason } from './people.ts';
 
 /** Kinds of request that go through approval. Later modules add theirs. */
-export const APPROVAL_KINDS = ['profile_change'] as const;
+export const APPROVAL_KINDS = ['profile_change', 'leave', 'leave_hr'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 export const APPROVERS = ['line_manager', 'managers_manager', 'role', 'person'] as const;
@@ -74,8 +74,8 @@ export interface ApprovalRow {
 }
 export interface ApprovalView extends ApprovalRow {
   step: number;
-  /** What would change. `from` is empty once decided. Sensitive values are hidden from approvers who may not see them. */
-  details: { label: string; from: string | null; to: string | null }[];
+  /** What is asked for. `from` is there only when it replaces something, and until it is decided. Sensitive values are hidden from approvers who may not see them. */
+  details: { label: string; from?: string | null; to: string | null }[];
   actions: {
     id: string;
     at: string;

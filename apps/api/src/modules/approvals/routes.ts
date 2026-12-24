@@ -130,12 +130,24 @@ export const approvalRoutes = [
     '/approvals/:id/decision',
     'signed-in',
     async (context) => {
-      const { request, finished } = await decide(context, decisionInput.parse(context.req.body));
-      if (finished) await KINDS[request.kind as ApprovalKind].approved(context, request.subjectId);
+      const input = decisionInput.parse(context.req.body);
+      const { request, finished } = await decide(context, input);
+      const kind = KINDS[request.kind as ApprovalKind];
+      if (finished) await kind.approved(context, request.subjectId);
+      if (input.decision !== 'approved') await kind.stopped?.(context, request.subjectId, input.decision);
     },
     'approval',
   ),
-  route('post', '/approvals/:id/withdrawal', 'signed-in', withdraw, 'approval'),
+  route(
+    'post',
+    '/approvals/:id/withdrawal',
+    'signed-in',
+    async (context) => {
+      const request = await withdraw(context);
+      await KINDS[request.kind as ApprovalKind].stopped?.(context, request.subjectId, 'withdrawn');
+    },
+    'approval',
+  ),
   route(
     'post',
     '/approvals/:id/move',
