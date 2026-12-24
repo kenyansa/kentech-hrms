@@ -1,0 +1,30 @@
+# KenTech HRMS
+
+HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes or the audit log.
+
+## Rules
+
+- **TypeScript only**, strict, including scripts and config. No JavaScript or shell scripts. No `any`. Import with the `.ts`/`.tsx` extension. SQL belongs in migrations.
+- **Company data only through `withCompany`.** Take `company_id` from the session, never from the request.
+- **Every API route uses `route()` or `publicRoute()`** and joins the list in `apps/api/src/app.ts`. Adding a public route means changing the list in `every-route.test.ts` on purpose.
+- **A new table needs** `company_id`, foreign keys that include it, row-level security, a policy, and only the grants it needs. Copy the first migration.
+- **Never edit a migration that has been pushed.** Add a new one.
+- **Check input with Zod.** Schemas used by both sides live in `packages/shared`.
+- **Record every change** with `audit()`, in the same transaction.
+- **Never log or email** passwords, tokens, ID numbers, bank details or medical reasons. Store sensitive fields with `encrypt()`.
+- Money is whole cents. Times are UTC in the database and shown in the company's time zone.
+- Plain, short English in the interface. WCAG 2.2 AA. Every screen must work on a phone.
+- Comments say why, not what.
+
+## Commands
+
+`npm run dev` · `typecheck` · `lint` · `test` · `test:e2e` · `db:migrate` · `mail` (latest development email)
+
+Before saying something is done, run `typecheck`, `lint` and `test`; also `test:e2e` if a screen changed. `test` and `test:e2e` share a database, so run one at a time.
+
+## Making changes
+
+- Behaviour changes come with a test. Permission and isolation tests are never weakened to make something pass.
+- A decision that is costly to reverse gets an ADR in `docs/adr`.
+- Commit messages: `feat:`, `fix:`, `docs:`, `chore:` and what changed, in plain words.
+- The GitHub repository is public. Never commit `.env`, real personal data or `plan.md`.

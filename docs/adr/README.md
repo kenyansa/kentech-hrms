@@ -1,0 +1,16 @@
+# Architecture decision records
+
+Each record explains one decision that would be costly to reverse: what forced it, what we chose, what it costs, and what we turned down.
+
+| # | Decision | Status |
+|---|---|---|
+| [1](0001-typescript-workspaces.md) | One TypeScript repository with shared rules | Accepted |
+| [2](0002-company-isolation.md) | Company isolation in three layers | Accepted |
+| [3](0003-roles-and-permissions.md) | Permissions with scopes, built-in roles in code | Accepted |
+| [4](0004-sign-in-and-sessions.md) | Our own sign-in, with sessions in the database | Accepted |
+| [5](0005-two-factor-and-encryption.md) | Authenticator apps, and encryption in the application | Accepted |
+| [6](0006-route-list.md) | Every route in one list, one transaction per request | Accepted |
+| [7](0007-postgres-and-express.md) | Express and PostgreSQL, without Redis | Accepted |
+| [8](0008-audit-log.md) | An audit log the application cannot rewrite | Accepted |
+
+**Adding one.** Copy the headings of an existing record and take the next number. Do not rewrite an accepted record when the decision changes: write a new one, and mark the old one "Replaced by ADR n".
