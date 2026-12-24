@@ -393,6 +393,17 @@ describe('policies', () => {
     await manager.client.get('/api/v1/leave/setup').expect(403);
   });
 
+  it('do not change what someone earned before their kind of employment changed', async () => {
+    const extra = { ...input, employmentType: 'casual', days: 36, priority: 5 };
+    await hr.client.post(`/api/v1/leave/types/${types.annual}/policies`).send(extra).expect(200);
+    await admin.leavePolicy.updateMany({ where: { employmentType: 'casual' }, data: { startsOn: toDate('2020-01-01') } });
+    const employeeId = await addEmployee(owner, { legalName: 'Cate', startDate: addDays(TODAY, -100) });
+    const { balance: earned } = await balance({ employeeId }, 'annual');
+    expect(earned).toBe(5.25);
+    await hr.client.put(`/api/v1/employees/${employeeId}`).send({ employmentType: 'casual' }).expect(204);
+    expect(await balance({ employeeId }, 'annual')).toMatchObject({ balance: earned, entitlement: 36 });
+  });
+
   it('keep the leave year once leave is recorded', async () => {
     await hr.client.put('/api/v1/leave/settings').send({ yearStartMonth: 7 }).expect(409);
   });

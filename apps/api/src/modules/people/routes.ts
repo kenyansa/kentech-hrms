@@ -26,6 +26,7 @@ import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
 import { FileReply, saveUpload } from '../../lib/files.ts';
 import { readList } from '../../lib/list.ts';
 import { type Context, route } from '../../lib/route.ts';
+import { settleLeave } from '../leave/service.ts';
 import { inviteUser } from '../users/service.ts';
 import { maskedSensitive, readSensitive, saveDetails } from './details.ts';
 import { familyRoutes } from './family.ts';
@@ -274,7 +275,7 @@ export const peopleRoutes = [
     '/employees/:id',
     'employee.write',
     async (context) => {
-      const { tx, id, req, audit } = context;
+      const { tx, me, id, req, audit } = context;
       refuseSelf(context);
       const { legalName, preferredName, dateOfBirth, sex, nationality, probationEnd, contractEnd, ...rest } =
         employeeDetailsInput.parse(req.body);
@@ -290,6 +291,8 @@ export const peopleRoutes = [
         if (value !== undefined && text(value) !== text(before[field as keyof typeof before])) changed.push(field);
       }
       if (changed.length === 0) throw new ApiError(409, 'nothing_changed');
+      // What they earned so far was under the policy for their old kind of employment.
+      if (changed.includes('employmentType')) await settleLeave(tx, me, [id]);
       await tx.employee.update({ where: { id }, data }).catch(uniqueOr);
       await audit({ action: 'employee.details_changed', entity: 'employee', entityId: id, after: { changed } });
     },
