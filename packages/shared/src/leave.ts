@@ -223,7 +223,7 @@ export const leaveRequestInput = z
   .refine(...datesInOrder)
   .refine(...oneDay);
 export type LeaveRequestInput = z.infer<typeof leaveRequestInput>;
-export const leaveFileInput = z.object({ fileName: z.string().trim().min(1).max(200) });
+export const fileNameInput = z.object({ fileName: z.string().trim().min(1).max(200) });
 /** Leave that HR writes down for someone, such as a sick day reported by phone. */
 export const leaveRecordInput = z
   .object({ ...dates, reason })

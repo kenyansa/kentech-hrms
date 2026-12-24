@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FILE_TYPES } from '@hrms/shared';
@@ -23,7 +23,18 @@ const store = {
   get(key: string) {
     return readFile(this.path(key));
   },
+  delete(key: string) {
+    return rm(this.path(key), { force: true });
+  },
 };
+
+/** Keeps a file that the system made itself. Returns its key. */
+export async function keepFile(body: Buffer) {
+  const key = randomUUID();
+  await store.put(key, body);
+  return key;
+}
+export const deleteFile = (key: string) => store.delete(key);
 
 /** What a file really is, from its first bytes. Its name and claimed type prove nothing. */
 export function fileTypeOf(body: Buffer): FileType | null {

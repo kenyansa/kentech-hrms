@@ -12,7 +12,7 @@ import { Empty, Section } from '../../components/section.tsx';
 import { Tabs } from '../../components/tabs.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
-import { APPROVAL, APPROVAL_KIND } from '../../lib/labels.ts';
+import { APPROVAL, APPROVAL_KIND } from '@hrms/shared/labels';
 import { toOptions, useColleagues, useGet } from '../../lib/options.ts';
 import { can } from '../../lib/session.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';

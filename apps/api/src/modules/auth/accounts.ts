@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
-import { BUILT_IN_ROLE_DETAILS, BUILT_IN_ROLES, type SignUpInput } from '@hrms/shared';
+import { BUILT_IN_ROLE_DETAILS, BUILT_IN_ROLES, type BuiltInRole, type SignUpInput } from '@hrms/shared';
 import { config } from '../../config.ts';
 import { giveStartingSetup } from '../organisation/setup.ts';
 import { startEmployment } from '../people/job.ts';
 import { recordChange } from '../../lib/audit.ts';
 import { db, discardUnverifiedSignUp, findLogin, type Tx, withCompany } from '../../lib/db.ts';
-import { inBackground, sendEmail } from '../../lib/email.ts';
+import { inBackground, queueEmails } from '../../lib/email.ts';
 import { isUniqueViolation } from '../../lib/errors.ts';
 import { newToken } from '../../lib/tokens.ts';
 import { alreadyRegisteredEmail, passwordSetEmail, resetEmail, verifyEmail } from './emails.ts';
@@ -38,13 +38,14 @@ async function createCompany(input: SignUpInput, passwordHash: string, requestId
         .filter((r) => r.builtIn === 'owner' || r.builtIn === 'employee')
         .map((r) => ({ companyId, userId: user.id, roleId: r.id })),
     });
-    await giveStartingSetup(tx, companyId, roles.find((r) => r.builtIn === 'hr_admin')!.id);
+    const roleId = (builtIn: BuiltInRole) => roles.find((r) => r.builtIn === builtIn)!.id;
+    await giveStartingSetup(tx, companyId, { hr: roleId('hr_admin'), finance: roleId('finance') });
     await recordChange(
       tx,
       { companyId, actorId: user.id, requestId },
       { action: 'company.created', entity: 'company', entityId: companyId, after: { name: input.companyName } },
     );
-    return newLink(tx, user, 'verify');
+    await queueEmails(tx, companyId, [verifyEmail(input, input.companyName, await newLink(tx, user, 'verify'))]);
   });
 }
 
@@ -52,14 +53,17 @@ async function createCompany(input: SignUpInput, passwordHash: string, requestId
 export async function signUp(input: SignUpInput, requestId: string) {
   const passwordHash = await hashPassword(input.password);
   await discardUnverifiedSignUp(db, input.email, 0);
-  let email;
   try {
-    email = verifyEmail(input, input.companyName, await createCompany(input, passwordHash, requestId));
+    await createCompany(input, passwordHash, requestId);
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
-    email = alreadyRegisteredEmail(input, new URL('/sign-in', config.WEB_ORIGIN).href);
+    inBackground(async () => {
+      const found = await findLogin(input.email);
+      if (!found) return;
+      const email = alreadyRegisteredEmail(input, new URL('/sign-in', config.WEB_ORIGIN).href);
+      await withCompany(found.companyId, (tx) => queueEmails(tx, found.companyId, [email]));
+    });
   }
-  inBackground(() => sendEmail(email));
 }
 
 /** Emails a link if the account exists and may have one. Answered before looking. */
@@ -67,7 +71,7 @@ export function requestLink(address: string, kind: 'verify' | 'reset') {
   inBackground(async () => {
     const found = await findLogin(address);
     if (!found) return;
-    const email = await withCompany(found.companyId, async (tx) => {
+    await withCompany(found.companyId, async (tx) => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: found.userId }, include: withAccess });
       // Someone invited has no password yet, and must use their invitation.
       if (!user.passwordHash || isShutOut(user)) return;
@@ -75,9 +79,9 @@ export function requestLink(address: string, kind: 'verify' | 'reset') {
       await tx.emailLink.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
       if ((await tx.emailLink.count({ where: { userId: user.id } })) >= MAX_OPEN_LINKS) return;
       const link = await newLink(tx, user, kind);
-      return kind === 'verify' ? verifyEmail(user, user.company.name, link) : resetEmail(user, link);
+      const email = kind === 'verify' ? verifyEmail(user, user.company.name, link) : resetEmail(user, link);
+      await queueEmails(tx, user.companyId, [email]);
     });
-    if (email) await sendEmail(email);
   });
 }
 
@@ -94,7 +98,7 @@ export async function setPassword(token: string, password: string, requestId: st
   // Refuse a bad link before the slow hashing.
   await withLink(token, ['invite', 'reset'], async () => undefined);
   const passwordHash = await hashPassword(password);
-  const user = await withLink(token, ['invite', 'reset'], async (tx, link) => {
+  await withLink(token, ['invite', 'reset'], async (tx, link) => {
     await useLink(tx, link.id);
     const { user, userId } = link;
     await tx.user.update({
@@ -106,9 +110,8 @@ export async function setPassword(token: string, password: string, requestId: st
     await tx.session.deleteMany({ where: { userId } });
     if (link.kind === 'invite') await startEmployment(tx, user);
     await recordAsSelf(tx, user, requestId, link.kind === 'invite' ? 'user.joined' : 'user.password_reset');
-    return user;
+    await queueEmails(tx, user.companyId, [passwordSetEmail(user)]);
   });
-  inBackground(() => sendEmail(passwordSetEmail(user)));
 }
 
 const recordAsSelf = (tx: Tx, user: { id: string; companyId: string }, requestId: string, action: string) =>

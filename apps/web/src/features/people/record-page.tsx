@@ -12,7 +12,7 @@ import { Tabs } from '../../components/tabs.tsx';
 import { announce } from '../../lib/announce.ts';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { EMPLOYMENT, LEAVING, SENSITIVE, STATUS, STATUS_TONE } from '../../lib/labels.ts';
+import { EMPLOYMENT, LEAVING, SENSITIVE, STATUS, STATUS_TONE } from '@hrms/shared/labels';
 import { useGet, useOrganisation } from '../../lib/options.ts';
 import { can, refresh } from '../../lib/session.ts';
 import { ContactDialog, PersonalDialog, SensitiveDialog, WorkDialog } from './details-dialogs.tsx';

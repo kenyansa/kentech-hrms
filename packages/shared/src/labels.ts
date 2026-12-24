@@ -1,22 +1,11 @@
-import type {
-  ApprovalKind,
-  ApprovalState,
-  ApprovalView,
-  ApproverKind,
-  DocumentState,
-  EmployeeStatus,
-  EmploymentType,
-  HalfDay,
-  JobFieldName,
-  LeaveEarned,
-  LeaveState,
-  LeaveUnit,
-  LEAVING_REASONS,
-  LedgerKind,
-  SensitiveField,
-} from '@hrms/shared';
+// The words people see for each value, the same on screen, in Excel and in PDF.
 
-type Tone = 'good' | 'warn' | 'bad' | 'plain';
+import type { ApprovalKind, ApprovalState, ApprovalView, ApproverKind } from './approvals.ts';
+import type { ClaimFlag, ClaimState, PaymentMethod } from './claims.ts';
+import type { HalfDay, LeaveEarned, LeaveState, LeaveUnit, LedgerKind } from './leave.ts';
+import type { DocumentState, EmployeeStatus, EmploymentType, JobFieldName, LEAVING_REASONS, SensitiveField } from './people.ts';
+
+export type Tone = 'good' | 'warn' | 'bad' | 'plain';
 
 export const STATUS: Record<EmployeeStatus, string> = {
   invited: 'Invited',
@@ -80,6 +69,7 @@ export const APPROVAL_KIND: Record<ApprovalKind, string> = {
   profile_change: 'Change of details',
   leave: 'Leave',
   leave_hr: 'Leave that HR also approves',
+  claim: 'Claim',
 };
 export const APPROVAL_ACTION: Record<ApprovalView['actions'][number]['action'], string> = {
   submitted: 'sent it',
@@ -125,3 +115,20 @@ export const MONTHS = Array.from({ length: 12 }, (_, i) =>
 );
 /** By ISO number: Monday is 1. */
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+export const CLAIM: Record<ClaimState, [string, Tone]> = {
+  draft: ['Draft', 'plain'],
+  submitted: ['Waiting', 'warn'],
+  returned: ['Sent back', 'warn'],
+  rejected: ['Rejected', 'bad'],
+  withdrawn: ['Withdrawn', 'plain'],
+  approved: ['Approved, not paid', 'good'],
+  paid: ['Paid', 'good'],
+};
+export const CLAIM_FLAG: Record<ClaimFlag, string> = {
+  over_limit: 'Over the limit',
+  no_receipt: 'No receipt',
+  duplicate: 'Possible duplicate',
+  old: 'Old expense',
+};
+export const PAYMENT_METHOD: Record<PaymentMethod, string> = { mpesa: 'M-Pesa', bank: 'Bank transfer', cash: 'Cash' };

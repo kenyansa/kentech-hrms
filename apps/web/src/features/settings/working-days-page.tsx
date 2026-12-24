@@ -11,7 +11,7 @@ import { Empty, Section } from '../../components/section.tsx';
 import { announce } from '../../lib/announce.ts';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { DAYS } from '../../lib/labels.ts';
+import { DAYS } from '@hrms/shared/labels';
 import { toOptions, useGet, useOrganisation } from '../../lib/options.ts';
 import { refresh } from '../../lib/session.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';

@@ -7,6 +7,20 @@ import { codeFor, stepAt } from '../apps/api/src/modules/auth/totp.ts';
 export const PASSWORD = 'maize kettle orbit';
 const mailFolder = new URL('../var/mail/', import.meta.url);
 
+/** Waits for the worker to send an email to this address, and returns what it says. */
+export async function emailTo(email: string, subject: string) {
+  let found: string | undefined;
+  await expect
+    .poll(() => {
+      found = readdirSync(mailFolder)
+        .map((file) => readFileSync(new URL(file, mailFolder), 'utf8'))
+        .find((mail) => mail.startsWith(`To: ${email}\nSubject: ${subject}\n`));
+      return found;
+    }, `an email to ${email} about “${subject}”`)
+    .toBeTruthy();
+  return found!;
+}
+
 /** Waits for an email to this address and returns the link in it. */
 export async function linkFor(email: string, subject: RegExp) {
   let link: string | undefined;

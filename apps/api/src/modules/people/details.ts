@@ -1,7 +1,7 @@
 import { type ProfileChanges, SENSITIVE_FIELDS, type SensitiveField } from '@hrms/shared';
 import type { Employee, Prisma } from '../../generated/prisma/client.ts';
 import { toDateOrNull } from '../../lib/dates.ts';
-import { sendEmail } from '../../lib/email.ts';
+import { queueEmails } from '../../lib/email.ts';
 import { decrypt, encrypt } from '../../lib/encryption.ts';
 import type { Context } from '../../lib/route.ts';
 import { paymentChangedEmail } from './emails.ts';
@@ -30,7 +30,7 @@ const isSensitive = (field: string): field is SensitiveField => (SENSITIVE_FIELD
  * Saves identity and payment details, encrypting what must be. Tells the employee when their
  * payment details change, whoever changed them. Returns the names of the fields that differ.
  */
-export async function saveDetails({ tx, afterCommit }: Context, employeeId: string, changes: ProfileChanges) {
+export async function saveDetails({ tx, me }: Context, employeeId: string, changes: ProfileChanges) {
   const employee = await tx.employee.findUniqueOrThrow({ where: { id: employeeId }, include: { user: true } });
   const data: Prisma.EmployeeUncheckedUpdateInput = {};
   const changed: string[] = [];
@@ -55,7 +55,7 @@ export async function saveDetails({ tx, afterCommit }: Context, employeeId: stri
   }
   const email = employee.user?.email ?? employee.workEmail ?? employee.personalEmail;
   if (changed.includes('payment') && email) {
-    afterCommit(() => sendEmail(paymentChangedEmail({ name: displayName(saved), email })).catch(() => undefined));
+    await queueEmails(tx, me.company.id, [paymentChangedEmail({ name: displayName(saved), email })]);
   }
   return changed;
 }

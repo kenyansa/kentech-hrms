@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
+import { formatDays,
   belowTheLaw,
   type GrantBatchView,
   type GrantPreviewRow,
@@ -24,6 +24,7 @@ import { type Context, retryKey, route } from '../../lib/route.ts';
 import { displayName, lockCompany } from '../people/job.ts';
 import { departmentsWithin, employeesFor } from '../people/scope.ts';
 import { type LeavePerson, loadPeople, policyColumns, rulesOf } from './book.ts';
+import { tellAboutLeave } from './notices.ts';
 import { balanceOf, type Book, type Entry, fromHundredths, policyOn, project, toHundredths } from './rules.ts';
 import { settleLeave } from './service.ts';
 
@@ -285,6 +286,7 @@ export const leaveSetupRoutes = [
       entityId: batch.id,
       after: { typeId, days: input.days, date: input.date, people: employeeIds.length, reason },
     });
+    await tellAboutLeave({ tx, me }, employeeIds, typeId, (type) => `You were given ${formatDays(input.days)} of ${type}.`);
     return { id: batch.id };
   }),
   route('get', '/leave/grants', 'leave.adjust', async ({ tx, req }): Promise<Page<GrantBatchView>> => {

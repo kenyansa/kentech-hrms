@@ -9,6 +9,7 @@ import {
   type NextStep,
   todayIn,
 } from '@hrms/shared';
+import type { Prisma } from '../../generated/prisma/client.ts';
 import { isProduction } from '../../config.ts';
 import { findSession, type Tx, withCompany } from '../../lib/db.ts';
 import { ApiError } from '../../lib/errors.ts';
@@ -26,7 +27,7 @@ export interface Current {
   id: string;
   name: string;
   email: string;
-  company: { id: string; name: string; timeZone: string };
+  company: { id: string; name: string; timeZone: string; currency: string };
   /** Today in the company's time zone. */
   today: string;
   /** Their HR record. Someone such as an outside auditor may have none. */
@@ -116,21 +117,34 @@ export async function openSession<T>(req: Request, work: (tx: Tx, me: Current) =
         data: { lastSeenAt: new Date(now) },
       });
     }
-    return work(tx, {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      company: { id: user.company.id, name: user.company.name, timeZone: user.company.timeZone },
-      today: todayIn(user.company.timeZone),
-      employee: user.employee,
-      roles: roles.map((r) => r.name),
-      isOwner: roles.some((r) => r.builtIn === 'owner'),
-      grants: combineGrants(roles.flatMap(grantsOf)),
-      next: nextStep(user, roles, session.verified),
-      twoFactorOn: user.totpEnabledAt !== null,
-      sessionId: session.id,
-    });
+    return work(tx, toCurrent(user, session));
   });
+}
+
+type UserRow = Prisma.UserGetPayload<{ include: typeof withAccess & typeof withRoles }>;
+
+function toCurrent(user: UserRow, session: { id: string; verified: boolean }): Current {
+  const roles = user.roles.map((r) => r.role);
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    company: { id: user.company.id, name: user.company.name, timeZone: user.company.timeZone, currency: user.company.currency },
+    today: todayIn(user.company.timeZone),
+    employee: user.employee,
+    roles: roles.map((r) => r.name),
+    isOwner: roles.some((r) => r.builtIn === 'owner'),
+    grants: combineGrants(roles.flatMap(grantsOf)),
+    next: nextStep(user, roles, session.verified),
+    twoFactorOn: user.totpEnabledAt !== null,
+    sessionId: session.id,
+  };
+}
+
+/** Someone who is not at the keyboard, for work the worker does as them. Null once they lost access. */
+export async function currentFor(tx: Tx, userId: string) {
+  const user = await tx.user.findUnique({ where: { id: userId }, include: { ...withAccess, ...withRoles } });
+  return user && !isShutOut(user) ? toCurrent(user, { id: '', verified: true }) : null;
 }
 
 /** Creates a session and returns a function that hands its cookie to the browser. */

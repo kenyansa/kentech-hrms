@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTransport } from 'nodemailer';
-import { config } from '../config.ts';
+import { config, isProduction } from '../config.ts';
+import type { Tx } from './db.ts';
+import { decrypt, encrypt } from './encryption.ts';
 import { safeError } from './errors.ts';
 
 export interface Email {
@@ -8,6 +11,29 @@ export interface Email {
   subject: string;
   text: string;
 }
+
+export const letter = (to: { name: string; email: string }, subject: string, ...lines: string[]): Email => ({
+  to: to.email,
+  subject,
+  text: [`Hello ${to.name},`, ...lines].join('\n\n'),
+});
+
+const bodyContext = (id: string) => `email:${id}`;
+
+/**
+ * Saves emails in the same transaction as the change they are about, so neither can exist without
+ * the other. The worker sends them, and tries again if the mail server is down.
+ */
+export async function queueEmails(tx: Tx, companyId: string, emails: Email[]) {
+  const rows = emails.map(({ to, subject, text }) => {
+    const id = randomUUID();
+    return { id, companyId, to, subject, body: encrypt(text, bodyContext(id)) };
+  });
+  if (rows.length > 0) await tx.emailOutbox.createMany({ data: rows });
+}
+
+export const readBody = ({ id, body }: { id: string; body: string | null }) =>
+  body === null ? '' : decrypt(body, bodyContext(id));
 
 /** What tests have sent. */
 export const testInbox: Email[] = [];
@@ -19,7 +45,8 @@ const transport =
     host: config.SMTP_HOST,
     port: config.SMTP_PORT,
     secure: config.SMTP_PORT === 465,
-    requireTLS: true, // never send the password unencrypted
+    // Never send the password unencrypted. A mail catcher in development has neither.
+    requireTLS: isProduction,
     auth: config.SMTP_USER ? { user: config.SMTP_USER, pass: config.SMTP_PASSWORD } : undefined,
     connectionTimeout: 20_000,
     greetingTimeout: 20_000,
@@ -28,6 +55,7 @@ const transport =
 
 let saved = 0;
 
+/** Only the worker calls this. Everything else uses `queueEmails`. */
 export async function sendEmail(email: Email) {
   if (config.NODE_ENV === 'test') {
     testInbox.push(email);

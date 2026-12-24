@@ -1,6 +1,7 @@
 import {
   type ApprovalKind,
   type ApprovalView,
+  type DecisionInput,
   type ProfileChangeField,
   type ProfileChanges,
   SENSITIVE_FIELDS,
@@ -11,6 +12,7 @@ import { fromDateOrNull } from '../../lib/dates.ts';
 import type { Tx } from '../../lib/db.ts';
 import { decrypt, encrypt } from '../../lib/encryption.ts';
 import type { Context } from '../../lib/route.ts';
+import { claimApproval as claim } from '../claims/approval.ts';
 import { leaveApproval as leave } from '../leave/approval.ts';
 import { readSensitive, saveDetails } from '../people/details.ts';
 import { employeesFor } from '../people/scope.ts';
@@ -18,8 +20,12 @@ import { employeesFor } from '../people/scope.ts';
 export interface Kind {
   /** A few words for each record, for lists. */
   summaries: (tx: Tx, subjectIds: string[]) => Promise<Map<string, string>>;
+  /** Where the person who asked can follow it. Without one, the approval itself. */
+  path?: (subjectId: string) => string;
   /** What an approver needs to see. */
   details: (context: Context, subjectId: string) => Promise<ApprovalView['details']>;
+  /** Runs on every approval, before `approved`. Refuses it by throwing. */
+  reviewed?: (context: Context, subjectId: string, input: DecisionInput) => Promise<void>;
   /** Runs once, in the same transaction as the last approval. */
   approved: (context: Context, subjectId: string) => Promise<void>;
   /** Runs when a request stops waiting any other way, in the same transaction. */
@@ -89,4 +95,4 @@ const profileChange: Kind = {
   },
 };
 
-export const KINDS: Record<ApprovalKind, Kind> = { profile_change: profileChange, leave, leave_hr: leave };
+export const KINDS: Record<ApprovalKind, Kind> = { profile_change: profileChange, leave, leave_hr: leave, claim };

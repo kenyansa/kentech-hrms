@@ -8,15 +8,14 @@ import {
   type UserView,
 } from '@hrms/shared';
 import type { Prisma } from '../../generated/prisma/client.ts';
-import { sendEmail } from '../../lib/email.ts';
+import { queueEmails } from '../../lib/email.ts';
 import { ApiError } from '../../lib/errors.ts';
 import { readList } from '../../lib/list.ts';
 import { type Context, route } from '../../lib/route.ts';
 import { twoFactorResetEmail } from '../auth/emails.ts';
-import { newLink } from '../auth/links.ts';
 import { grantsOf, isShutOut, withAccess, withRoles } from '../auth/session.ts';
 import { toSignInView } from '../auth/sign-in-history.ts';
-import { inviteUser, mayGiveRole, requireAnOwner, rolesToGive, sendInvitation, sendOrExplain } from './service.ts';
+import { inviteUser, mayGiveRole, requireAnOwner, rolesToGive, sendInvitation } from './service.ts';
 
 const isOwner = (user: { roles: { role: { builtIn: string | null } }[] }) =>
   user.roles.some((r) => r.role.builtIn === 'owner');
@@ -89,13 +88,12 @@ export const userRoutes = [
     '/users/:id/invitation',
     'user.invite',
     async (context) => {
-      const { tx, me, audit, afterCommit } = context;
+      const { tx, audit } = context;
       const user = await lockOther(context);
       if (user.passwordHash || user.disabledAt) throw new ApiError(409, 'already_joined');
       await tx.emailLink.deleteMany({ where: { userId: user.id } });
-      const link = await newLink(tx, user, 'invite');
+      await sendInvitation(context, user);
       await audit({ action: 'user.invited_again', entity: 'user', entityId: user.id });
-      afterCommit(() => sendInvitation(user, me, link));
     },
     'user',
   ),
@@ -172,14 +170,14 @@ export const userRoutes = [
     '/users/:id/two-factor-reset',
     'role.manage',
     async (context) => {
-      const { tx, me, audit, afterCommit } = context;
+      const { tx, me, audit } = context;
       const user = await lockOther(context);
       if (!user.totpEnabledAt) throw new ApiError(409, 'not_set_up');
       await tx.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null } });
       await tx.recoveryCode.deleteMany({ where: { userId: user.id } });
       await tx.session.deleteMany({ where: { userId: user.id } });
       await audit({ action: 'user.two_factor_reset', entity: 'user', entityId: user.id });
-      afterCommit(() => sendOrExplain(() => sendEmail(twoFactorResetEmail(user, me.name))));
+      await queueEmails(tx, me.company.id, [twoFactorResetEmail(user, me.name)]);
     },
     'user',
   ),

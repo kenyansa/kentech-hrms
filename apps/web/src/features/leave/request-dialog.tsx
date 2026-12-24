@@ -18,7 +18,7 @@ import { finish, FormDialog } from '../../components/form-dialog.tsx';
 import { Notice } from '../../components/notice.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { HALF } from '../../lib/labels.ts';
+import { HALF } from '@hrms/shared/labels';
 import { optionsOf } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 

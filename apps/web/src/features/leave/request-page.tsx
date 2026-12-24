@@ -10,7 +10,7 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Details, Section } from '../../components/section.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate, formatDates } from '../../lib/format.ts';
-import { LEAVE } from '../../lib/labels.ts';
+import { LEAVE } from '@hrms/shared/labels';
 import { useGet } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 import { RequestDialog } from './request-dialog.tsx';

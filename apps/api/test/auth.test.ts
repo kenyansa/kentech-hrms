@@ -1,6 +1,6 @@
 import type { Me, Page, SignInView } from '@hrms/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { backgroundDone, testInbox } from '../src/lib/email.ts';
+import { testInbox } from '../src/lib/email.ts';
 import { codeFor, stepAt } from '../src/modules/auth/totp.ts';
 import {
   addUser,
@@ -13,6 +13,7 @@ import {
   resetDb,
   setUpTwoFactor,
   signIn,
+  sendAll,
   signUpOwner,
 } from './helpers.ts';
 
@@ -41,7 +42,7 @@ describe('sign-up', () => {
       .post('/api/v1/auth/sign-up')
       .send({ ...signUp, companyName: 'Impostor', password: NEW_PASSWORD });
     expect([reply.status, reply.text]).toEqual([204, '']);
-    await backgroundDone();
+    await sendAll();
     expect(testInbox.at(-1)!.subject).toMatch(/already have/);
     expect(await admin.company.count()).toBe(1);
     await signIn(EMAIL);
@@ -222,10 +223,11 @@ describe('forgotten password', () => {
 
   it('replies the same whether or not the account exists', async () => {
     await signUpOwner('Alpha', EMAIL);
+    await sendAll();
     const sent = testInbox.length;
     const [known, unknown] = [await forgot(EMAIL), await forgot('nobody@alpha.example')];
     expect([known.status, known.text]).toEqual([unknown.status, unknown.text]);
-    await backgroundDone();
+    await sendAll();
     expect(testInbox.slice(sent).map((m) => m.to)).toEqual([EMAIL]);
   });
 
@@ -253,10 +255,11 @@ describe('forgotten password', () => {
 
   it('sends at most three links at a time', async () => {
     await signUpOwner('Alpha', EMAIL);
+    await sendAll();
     const sent = testInbox.length;
     for (let i = 0; i < 5; i++) {
       await forgot(EMAIL).expect(204);
-      await backgroundDone();
+      await sendAll();
     }
     expect(testInbox.length - sent).toBe(3);
     await forgetAttempts();

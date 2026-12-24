@@ -1,3 +1,4 @@
+import { NO_FILTERS } from '@hrms/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { routes } from '../src/app.ts';
 import type { Resource, Route } from '../src/lib/route.ts';
@@ -86,7 +87,28 @@ async function oneOfEach(user: string): Promise<Record<Resource, string>> {
       requestedById: user,
     },
   });
+  const category = await admin.expenseCategory.create({ data: own });
+  const claim = await admin.claim.create({
+    data: { companyId, employeeId: employee, title: 'Alpha trip', purpose: 'Alpha', state: 'approved', total: 100, approvedTotal: 100, createdById: user },
+  });
+  const claimLine = await admin.claimLine.create({
+    data: { companyId, claimId: claim.id, categoryId: category.id, date: new Date('2026-12-01'), amount: 100, description: 'Alpha bus' },
+  });
+  const paymentBatch = await admin.paymentBatch.create({ data: { companyId, createdById: user } });
+  const payment = await admin.payment.create({ data: { companyId, batchId: paymentBatch.id, employeeId: employee, amount: 100 } });
+  const definition = { dataset: 'employees', columns: ['employee'], period: { name: 'today' }, filters: NO_FILTERS };
+  const savedReport = await admin.savedReport.create({ data: { companyId, ownerId: user, name: 'Alpha report', definition } });
+  const reportRun = await admin.reportRun.create({ data: { companyId, userId: user, name: 'Alpha report', definition, format: 'xlsx' } });
   return {
+    mySavedReport: savedReport.id,
+    reportExport: reportRun.id,
+    expenseCategory: category.id,
+    claim: claim.id,
+    myClaim: claim.id,
+    claimLine: claimLine.id,
+    myClaimLine: claimLine.id,
+    paymentBatch: paymentBatch.id,
+    payment: payment.id,
     user,
     leaveType: leaveType.id,
     leavePolicy: leavePolicy.id,

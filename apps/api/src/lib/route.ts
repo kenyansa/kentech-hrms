@@ -31,7 +31,7 @@ export interface Context extends PublicContext {
   /** The checked `:id`, or an empty string on routes without one. */
   id: string;
   audit: (change: Change) => Promise<unknown>;
-  /** Runs once the changes are saved, before the reply. For emails. */
+  /** Runs once the changes are saved, before the reply. */
   afterCommit: (work: () => Promise<void>) => void;
 }
 

@@ -14,6 +14,7 @@ import request from 'supertest';
 import { expect } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { PrismaClient } from '../src/generated/prisma/client.ts';
+import { sendDueEmails } from '../src/worker/emails.ts';
 import { backgroundDone, testInbox } from '../src/lib/email.ts';
 import { codeFor, stepAt } from '../src/modules/auth/totp.ts';
 
@@ -46,10 +47,21 @@ export const forgetAttempts = () => admin.rateLimit.deleteMany();
 export const newClient = () => request.agent(app).set('Origin', ORIGIN);
 export type Client = ReturnType<typeof newClient>;
 
+/** Sends what is waiting, as the worker would. */
+export async function sendAll() {
+  await backgroundDone();
+  while ((await sendDueEmails()) > 0);
+}
+
+export async function inbox(email: string) {
+  await sendAll();
+  return testInbox.filter((m) => m.to === email);
+}
+
 /** The token in the newest email to this address. */
 export async function linkFor(email: string) {
-  await backgroundDone();
-  const text = testInbox.findLast((m) => m.to === email)?.text ?? '';
+  // Notifications have no token in them.
+  const text = (await inbox(email)).findLast((m) => m.text.includes('#'))?.text ?? '';
   const token = /#(\S+)/.exec(text)?.[1];
   if (!token) throw new Error(`No link was sent to ${email}`);
   return token;

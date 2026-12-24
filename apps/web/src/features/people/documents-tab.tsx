@@ -17,7 +17,7 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Empty, Section } from '../../components/section.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
-import { DOCUMENT } from '../../lib/labels.ts';
+import { DOCUMENT } from '@hrms/shared/labels';
 import { toOptions, useGet } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 import { DocumentDialog } from './document-dialog.tsx';

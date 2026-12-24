@@ -8,7 +8,7 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Section } from '../../components/section.tsx';
 import { announce } from '../../lib/announce.ts';
 import { api, messageOf } from '../../lib/api.ts';
-import { APPROVAL_KIND, APPROVER } from '../../lib/labels.ts';
+import { APPROVAL_KIND, APPROVER } from '@hrms/shared/labels';
 import { optionsOf, toOptions, useColleagues, useGet } from '../../lib/options.ts';
 import { refresh } from '../../lib/session.ts';
 import { useRoles } from './roles-page.tsx';

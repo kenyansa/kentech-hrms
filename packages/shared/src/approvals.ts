@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { claimCutsInput } from './claims.ts';
 import { dateOnly } from './dates.ts';
 import { reason } from './people.ts';
 
 /** Kinds of request that go through approval. Later modules add theirs. */
-export const APPROVAL_KINDS = ['profile_change', 'leave', 'leave_hr'] as const;
+export const APPROVAL_KINDS = ['profile_change', 'leave', 'leave_hr', 'claim'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 export const APPROVERS = ['line_manager', 'managers_manager', 'role', 'person'] as const;
@@ -40,11 +41,15 @@ export const decisionInput = z
     comment: z.string().trim().max(500),
     /** The step the person was looking at, so a decision cannot land on a later one. */
     step: z.number().int(),
+    /** Claims only: lines that are allowed for less. */
+    cuts: claimCutsInput,
   })
   .refine((d) => d.decision === 'approved' || reason.safeParse(d.comment).success, {
     path: ['comment'],
     error: 'Give a reason',
   });
+
+export type DecisionInput = z.infer<typeof decisionInput>;
 
 export const moveInput = z.object({ userId: z.uuid('Choose a person') });
 

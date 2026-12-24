@@ -1,3 +1,4 @@
+import './lib/zod-setup.ts';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/montserrat';
 import './index.css';
@@ -16,6 +17,9 @@ import { ForgottenPasswordPage, SetPasswordPage, VerifyEmailPage } from './featu
 import { SignInPage } from './features/auth/sign-in-page.tsx';
 import { SignUpPage } from './features/auth/sign-up-page.tsx';
 import { EnterCodePage, SetUpTwoFactorPage } from './features/auth/two-factor.tsx';
+import { ClaimPage } from './features/claims/claim-page.tsx';
+import { AllClaimsPage, MyClaimsPage } from './features/claims/claims-page.tsx';
+import { BatchPage, PaymentsPage } from './features/claims/payments-page.tsx';
 import { HomePage } from './features/home/home-page.tsx';
 import { LandingPage } from './features/home/landing-page.tsx';
 import { BalancesPage, LeaveRequestsPage } from './features/leave/balances-page.tsx';
@@ -23,13 +27,18 @@ import { AwayPage } from './features/leave/away-page.tsx';
 import { GrantsPage, NewGrantPage } from './features/leave/grants-page.tsx';
 import { LeaveTab, MyLeavePage } from './features/leave/my-leave-page.tsx';
 import { LeaveRequestPage } from './features/leave/request-page.tsx';
+import { NotificationsPage } from './features/notifications/notifications.tsx';
 import { DirectoryPage, OrgChartPage } from './features/people/directory-page.tsx';
 import { DocumentsTab } from './features/people/documents-tab.tsx';
 import { FamilyTab } from './features/people/family-tab.tsx';
 import { HistoryTab } from './features/people/history-tab.tsx';
 import { DocumentsToCheckPage, MissingDocumentsPage, PeoplePage } from './features/people/people-page.tsx';
 import { OverviewTab, RecordLayout } from './features/people/record-page.tsx';
+import { BuilderPage } from './features/reports/builder-page.tsx';
+import { ReportPage } from './features/reports/report-page.tsx';
+import { ReportFilesPage, ReportsPage } from './features/reports/reports-page.tsx';
 import { AuditPage } from './features/settings/audit-page.tsx';
+import { ClaimSettingsPage } from './features/settings/claims-page.tsx';
 import { CompanyPage } from './features/settings/company-page.tsx';
 import { DocumentTypesPage } from './features/settings/document-types-page.tsx';
 import { LeaveSettingsPage } from './features/settings/leave-page.tsx';
@@ -142,6 +151,18 @@ const pages: RouteObject[] = [
       { path: 'approvals/all', element: <ApprovalsPage key="all" view="all" /> },
       { path: 'approvals/stand-in', element: <StandInPage /> },
       { path: 'approvals/:id', element: <ApprovalPage /> },
+      { path: 'claims', element: <MyClaimsPage /> },
+      { path: 'claims/all', element: <AllClaimsPage /> },
+      { path: 'claims/payments', element: <PaymentsPage /> },
+      { path: 'claims/payments/:id', element: <BatchPage /> },
+      { path: 'claims/:id', element: <ClaimPage /> },
+      { path: 'reports', element: <ReportsPage /> },
+      { path: 'reports/files', element: <ReportFilesPage /> },
+      { path: 'reports/build', element: <BuilderPage /> },
+      { path: 'reports/build/:id', element: <BuilderPage /> },
+      { path: 'reports/standard/:key', element: <ReportPage kind="standard" /> },
+      { path: 'reports/saved/:key', element: <ReportPage kind="saved" /> },
+      { path: 'notifications', element: <NotificationsPage /> },
       {
         path: 'settings',
         element: <SettingsLayout />,
@@ -153,6 +174,7 @@ const pages: RouteObject[] = [
           { path: 'organisation', element: <OrganisationPage /> },
           { path: 'working-days', element: <WorkingDaysPage /> },
           { path: 'leave', element: <LeaveSettingsPage /> },
+          { path: 'claims', element: <ClaimSettingsPage /> },
           { path: 'documents', element: <DocumentTypesPage /> },
           { path: 'approvals', element: <WorkflowsPage /> },
           { path: 'sign-ins', element: <SignInsPage /> },

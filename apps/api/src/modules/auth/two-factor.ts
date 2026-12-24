@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { codeInput, type RecoveryCodes, type TwoFactorSetup } from '@hrms/shared';
 import { countAttempt } from '../../lib/attempts.ts';
 import { withCompany } from '../../lib/db.ts';
-import { sendEmail } from '../../lib/email.ts';
+import { queueEmails } from '../../lib/email.ts';
 import { decrypt, encrypt } from '../../lib/encryption.ts';
 import { ApiError } from '../../lib/errors.ts';
 import { type Context, route } from '../../lib/route.ts';
@@ -63,11 +63,8 @@ export const twoFactorRoutes = [
     await tx.session.deleteMany({ where: { userId: me.id, id: { not: me.sessionId } } });
     await tx.session.update({ where: { id: me.sessionId }, data: { verified: true } });
     await audit({ action: 'user.two_factor_on', entity: 'user', entityId: me.id });
-    afterCommit(async () => {
-      await takeBack();
-      // The codes are shown only once, so a failed email must not lose them.
-      await sendEmail(twoFactorOnEmail(me)).catch(() => undefined);
-    });
+    await queueEmails(tx, companyId, [twoFactorOnEmail(me)]);
+    afterCommit(takeBack);
     return { codes } satisfies RecoveryCodes;
   }),
 

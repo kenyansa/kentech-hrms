@@ -11,6 +11,9 @@ import { firstEntries } from '../src/modules/people/job.ts';
 
 // A made-up company, the same every time apart from its IDs and dates.
 
+/** It writes years of records at once, which a busy computer takes a while over. */
+const PATIENT = { timeout: 120_000 };
+
 const FIRST = 'Achieng Akinyi Amina Asha Baraka Chebet Daudi Esther Faith Farah Grace Hassan Imani Jabali Jelani Kamau Kiprono Lilian Makena Mercy Mumbi Musa Mwende Nafula Naliaka Neema Njeri Nyambura Omar Otieno Peter Rehema Ruth Salim Samuel Tabitha Wairimu Wanjiku Yusuf Zawadi'.split(' ');
 const LAST = 'Abdi Barasa Chepkoech Gathoni Hussein Juma Karanja Kariuki Kibet Kilonzo Kimani Koech Langat Macharia Maina Mbugua Muli Muthoni Mutiso Mutua Mwangi Ndungu Njoroge Nyongesa Ochieng Odhiambo Okoth Omondi Onyango Rotich Ruto Simiyu Wafula Wambua Waweru'.split(' ');
 
@@ -71,6 +74,59 @@ async function addLeave(tx: Tx, companyId: string, people: Employee[], today: st
   await tx.leaveLedger.createMany({ data: ledger });
 }
 
+/** Claims for some people, most of them paid. Those that wait for a decision are left to whoever tries the app. */
+async function addClaims(tx: Tx, companyId: string, people: Employee[], today: string) {
+  const categories = await tx.expenseCategory.findMany({ orderBy: { position: 'asc' } });
+  const finance = await tx.user.findFirstOrThrow({ where: { email: { startsWith: 'finance@' } } });
+  const claimants = people.filter((_, i) => i >= 20 && i % 5 === 0);
+  const batch = await tx.paymentBatch.create({ data: { companyId, createdById: finance.id } });
+  for (const [i, { id: employeeId }] of claimants.entries()) {
+    const sent = toDate(addDays(today, -(i % 40) - 1));
+    const lines = Array.from({ length: 1 + (i % 3) }, (_, n) => ({
+      companyId,
+      categoryId: categories[(i + n) % categories.length]!.id,
+      date: toDate(addDays(today, -(i % 40) - 3 - n)),
+      amount: 45_000 + ((i * 7 + n * 13) % 40) * 5_000,
+      description: ['Fuel to the client', 'Taxi from the airport', 'Lunch with the client'][n]!,
+      noReceipt: 'Receipt kept by the driver',
+      flags: i % 7 === 0 && n === 0 ? ['over_limit'] : [],
+    }));
+    const total = lines.reduce((sum, line) => sum + line.amount, 0);
+    const claim = await tx.claim.create({
+      data: {
+        companyId,
+        employeeId,
+        title: ['Trip to Mombasa', 'Client visit in Nakuru', 'Depot check in Kisumu'][i % 3]!,
+        purpose: 'Sales visit',
+        client: ['Acacia Foods', 'Tausi Hotels', null][i % 3],
+        state: 'approved',
+        total,
+        approvedTotal: total,
+        submittedAt: sent,
+        approvedAt: sent,
+        createdById: finance.id,
+      },
+    });
+    await tx.claimLine.createMany({ data: lines.map((line) => ({ ...line, claimId: claim.id })) });
+    if (i % 4 === 0) continue;
+    const payment = await tx.payment.create({
+      data: {
+        companyId,
+        batchId: batch.id,
+        employeeId,
+        amount: total,
+        method: 'mpesa',
+        reference: `SAMPLE${1000 + i}`,
+        paidOn: toDate(today),
+        recordedById: finance.id,
+        recordedAt: new Date(),
+      },
+    });
+    await tx.paymentClaim.create({ data: { companyId, paymentId: payment.id, claimId: claim.id, amount: total } });
+    await tx.claim.update({ where: { id: claim.id }, data: { state: 'paid', paymentId: payment.id } });
+  }
+}
+
 export async function loadSampleCompany({ domain = 'baobab.example', size = 200 } = {}) {
   const companyId = randomUUID();
   const passwordHash = await hashPassword(SAMPLE_PASSWORD);
@@ -83,7 +139,7 @@ export async function loadSampleCompany({ domain = 'baobab.example', size = 200 
       data: BUILT_IN_ROLES.map((builtIn) => ({ companyId, builtIn, name: BUILT_IN_ROLE_DETAILS[builtIn].name })),
     });
     const roleId = (builtIn: BuiltInRole) => roles.find((r) => r.builtIn === builtIn)!.id;
-    await giveStartingSetup(tx, companyId, roleId('hr_admin'));
+    await giveStartingSetup(tx, companyId, { hr: roleId('hr_admin'), finance: roleId('finance') });
 
     const branches = await tx.branch.createManyAndReturn({ data: BRANCHES.map((name) => ({ companyId, name })) });
     const departmentIds = new Map(DEPARTMENTS.map(([name]) => [name, randomUUID() as string]));
@@ -167,16 +223,17 @@ export async function loadSampleCompany({ domain = 'baobab.example', size = 200 
     const saved = await tx.employee.createManyAndReturn({ data: employees });
     await tx.jobHistory.createMany({ data: saved.flatMap((employee) => firstEntries(employee, null)) });
     await addLeave(tx, companyId, saved, today);
-  });
+    await addClaims(tx, companyId, saved, today);
+  }, PATIENT);
   // As the nightly job leaves it. By itself, because the first time writes years of credits.
   await withCompany(companyId, async (tx) => {
     const people = await tx.employee.findMany({ select: { id: true } });
-    const who = { company: { id: companyId, name: '', timeZone: '' }, today };
+    const who = { company: { id: companyId }, today };
     await settleLeave(
       tx,
       who,
       people.map((e) => e.id),
     );
-  });
+  }, PATIENT);
   return { companyId, logins };
 }

@@ -1,11 +1,13 @@
 import type { Me, Permission } from '@hrms/shared';
-import { BookUser, CalendarDays, CircleCheck, Ellipsis, House, IdCard, LogOut, type LucideIcon, Settings, UserRound, UsersRound, X } from 'lucide-react';
+import { BookUser, CalendarDays, ChartColumn, CircleCheck, Ellipsis, House, IdCard, LogOut, type LucideIcon, Receipt, Settings, UserRound, UsersRound, X } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router';
 import { announce, useAnnouncement } from '../lib/announce.ts';
 import { cn } from '../lib/cn.ts';
 import { useWaiting } from '../features/approvals/use-waiting.ts';
+import { usesClaims } from '../features/claims/claim-tabs.tsx';
+import { NotificationBell } from '../features/notifications/notifications.tsx';
 import { can, seesOthers, signOut } from '../lib/session.ts';
 import { Logo } from './logo.tsx';
 
@@ -22,9 +24,11 @@ interface NavItem {
 const MAIN_NAV: (NavItem & { icon: LucideIcon })[] = [
   { to: '/app', label: 'Home', icon: House },
   { to: '/app/leave', label: 'Leave', icon: CalendarDays },
+  { to: '/app/claims', label: 'Claims', icon: Receipt, when: usesClaims },
   { to: '/app/approvals', label: 'Approvals', icon: CircleCheck },
   { to: '/app/directory', label: 'Directory', icon: BookUser },
   { to: '/app/people', label: 'People', icon: UsersRound, when: seesOthers },
+  { to: '/app/reports', label: 'Reports', icon: ChartColumn, needs: ['report.run'] },
   { to: '/app/profile', label: 'My profile', icon: IdCard, when: (me) => me.employeeId !== null },
   {
     to: '/app/settings',
@@ -41,6 +45,7 @@ export const SETTINGS_NAV: NavItem[] = [
   { to: '/app/settings/organisation', label: 'Organisation', needs: ['company.settings'] },
   { to: '/app/settings/working-days', label: 'Working days', needs: ['company.settings'] },
   { to: '/app/settings/leave', label: 'Leave', needs: ['policy.manage'] },
+  { to: '/app/settings/claims', label: 'Claims', needs: ['policy.manage'] },
   { to: '/app/settings/documents', label: 'Documents', needs: ['company.settings'] },
   { to: '/app/settings/approvals', label: 'Approval steps', needs: ['workflow.manage'] },
   { to: '/app/settings/sign-ins', label: 'Sign-ins', needs: ['role.manage'] },
@@ -105,11 +110,12 @@ export function AppLayout({ me }: { me: Me }) {
           ))}
           {fits < items.length && <MoreMenu items={items.slice(fits)} />}
         </nav>
-        <div className="flex items-center gap-3 lg:border-t lg:border-white/10 lg:px-2 lg:pt-4">
-          <div className="hidden min-w-0 flex-1 lg:block">
+        <div className="flex flex-wrap items-center gap-1 lg:border-t lg:border-white/10 lg:px-2 lg:pt-4">
+          <div className="hidden w-full pb-1 lg:block">
             <p className="truncate text-sm font-semibold">{me.name}</p>
             <p className="truncate text-xs text-white/70">{me.company.name}</p>
           </div>
+          <NotificationBell />
           <NavLink
             to="/app/account"
             aria-label="My account"

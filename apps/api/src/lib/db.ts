@@ -15,13 +15,13 @@ export const db = new PrismaClient({
 export type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 /** The one way to reach company data. Everything inside sees and changes this company only. */
-export const withCompany = <T>(companyId: string, work: (tx: Tx) => Promise<T>) =>
+export const withCompany = <T>(companyId: string, work: (tx: Tx) => Promise<T>, { timeout = 15_000 } = {}) =>
   db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
       return work(tx);
     },
-    { timeout: 15_000, maxWait: 10_000 },
+    { timeout, maxWait: 10_000 },
   );
 
 // Before the company is known, these find out which one it is.
@@ -44,6 +44,19 @@ export async function findEmailLink(tokenHash: string) {
   >`SELECT * FROM find_email_link(${tokenHash})`;
   return row && { companyId: row.company_id, linkId: row.link_id };
 }
+
+// For the worker, which works through the companies one at a time.
+
+export const companiesForDailyJobs = async () =>
+  (await db.$queryRaw<{ company_id: string; time_zone: string }[]>`SELECT * FROM companies_for_daily_jobs()`).map(
+    (row) => ({ id: row.company_id, timeZone: row.time_zone }),
+  );
+
+export const companiesWithEmails = async () =>
+  (await db.$queryRaw<{ company_id: string }[]>`SELECT * FROM companies_with_emails()`).map((row) => row.company_id);
+
+export const companiesWithExports = async () =>
+  (await db.$queryRaw<{ company_id: string }[]>`SELECT * FROM companies_with_exports()`).map((row) => row.company_id);
 
 /** Frees an address held by a sign-up that nobody verified. */
 export async function discardUnverifiedSignUp(client: Tx, email: string, olderThanHours: number) {

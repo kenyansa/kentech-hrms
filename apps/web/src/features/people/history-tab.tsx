@@ -5,7 +5,7 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Details, Empty, Section } from '../../components/section.tsx';
 import { messageOf } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
-import { JOB_FIELD, STATUS } from '../../lib/labels.ts';
+import { JOB_FIELD, STATUS } from '@hrms/shared/labels';
 import { useGet } from '../../lib/options.ts';
 import { useEmployee } from './record-page.tsx';
 

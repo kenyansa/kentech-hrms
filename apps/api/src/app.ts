@@ -9,11 +9,15 @@ import { mount, type Route } from './lib/route.ts';
 import { auditRoutes } from './modules/audit/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { approvalRoutes } from './modules/approvals/routes.ts';
+import { paymentRoutes } from './modules/claims/payments.ts';
+import { claimRoutes } from './modules/claims/routes.ts';
 import { documentRoutes } from './modules/documents/routes.ts';
 import { leaveRoutes } from './modules/leave/routes.ts';
 import { leaveSetupRoutes } from './modules/leave/setup-routes.ts';
+import { notificationRoutes } from './modules/notifications/routes.ts';
 import { organisationRoutes } from './modules/organisation/routes.ts';
 import { peopleRoutes } from './modules/people/routes.ts';
+import { reportRoutes } from './modules/reports/routes.ts';
 import { userRoutes } from './modules/users/routes.ts';
 
 /** Every route in the API. test/every-route.test.ts checks access to each one. */
@@ -26,6 +30,11 @@ export const routes: Route[] = [
   ...leaveRoutes,
   ...leaveSetupRoutes,
   ...approvalRoutes,
+  // Before the claims, so that /claims/payable is not read as a claim's id.
+  ...paymentRoutes,
+  ...claimRoutes,
+  ...notificationRoutes,
+  ...reportRoutes,
   ...auditRoutes,
 ];
 

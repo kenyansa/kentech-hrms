@@ -9,6 +9,8 @@ if (!process.env.TEST_DATABASE_URL && existsSync(envFile)) process.loadEnvFile(e
 const PORT = '4110';
 const WEB_PORT = '5184';
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
+/** Long enough to build the app while the computer is busy. */
+const timeout = 120_000;
 const env = {
   NODE_ENV: 'development',
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
@@ -33,8 +35,9 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] } },
   ],
   webServer: [
-    { command: 'npm run start -w @hrms/api', url: `http://localhost:${PORT}/api/health`, env },
+    { command: 'npm run start -w @hrms/api', url: `http://localhost:${PORT}/api/health`, timeout, env },
+    { command: 'npm run start:worker -w @hrms/api', wait: { stdout: /Worker started/ }, timeout, env },
     // The built app, as people get it. It also loads far faster than hundreds of source files.
-    { command: 'npm run build -w @hrms/web && npm run preview -w @hrms/web', url: WEB_ORIGIN, env },
+    { command: 'npm run build -w @hrms/web && npm run preview -w @hrms/web', url: WEB_ORIGIN, timeout, env },
   ],
 });

@@ -1,4 +1,4 @@
-import { type ApprovalView, type Decision, decisionInput, moveInput } from '@hrms/shared';
+import { type ApprovalView, type ClaimCuts, type ClaimView, type Decision, decisionInput, moveInput } from '@hrms/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageTitle } from '../../components/app-layout.tsx';
@@ -10,9 +10,10 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Section } from '../../components/section.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDateTime } from '../../lib/format.ts';
-import { APPROVAL, APPROVAL_ACTION, APPROVAL_KIND } from '../../lib/labels.ts';
+import { APPROVAL, APPROVAL_ACTION, APPROVAL_KIND } from '@hrms/shared/labels';
 import { toOptions, useColleagues, useGet } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
+import { ClaimLines } from '../claims/claim-lines.tsx';
 
 const DECISION: Record<Decision, { title: string; label: string; done: string; comment: string }> = {
   approved: { title: 'Approve this request', label: 'Approve', done: 'Approved.', comment: 'Comment (optional)' },
@@ -25,11 +26,14 @@ export function ApprovalPage() {
   const approval = useGet<ApprovalView>(`/approvals/${id}`);
   const [open, setOpen] = useState<Decision | 'withdraw' | 'move'>();
   const close = () => setOpen(undefined);
+  const claim = useGet<ClaimView>(`/claims/${approval.data?.subjectId}`, approval.data?.kind === 'claim');
+  // Kept here until the decision, which sends them.
+  const [cuts, setCuts] = useState<ReadonlyMap<string, ClaimCuts[number]>>(new Map());
   if (approval.error) return <Notice kind="error">{messageOf(approval.error)}</Notice>;
   if (!approval.data) return <Loading />;
 
   const a = approval.data;
-  const isLeave = a.kind !== 'profile_change';
+  const isLeave = a.kind === 'leave' || a.kind === 'leave_hr';
   const undecided = a.state === 'pending' || a.state === 'returned';
   return (
     <div className="space-y-5">
@@ -41,7 +45,7 @@ export function ApprovalPage() {
         intro={`From ${a.requester}${a.waitingFor.length > 0 ? `, waiting for ${a.waitingFor.join(' or ')}` : ''}`}
         action={<Badge tone={APPROVAL[a.state][1]}>{APPROVAL[a.state][0]}</Badge>}
       />
-      <Section title={isLeave ? 'What they ask for' : 'What would change'}>
+      <Section title={a.kind === 'profile_change' ? 'What would change' : 'What they ask for'}>
         <dl className="divide-y divide-line text-sm">
           {a.details.map((d) => (
             <div key={d.label} className="py-2.5 sm:grid sm:grid-cols-[12rem_1fr] sm:gap-4">
@@ -58,10 +62,17 @@ export function ApprovalPage() {
           ))}
         </dl>
       </Section>
-      {isLeave && a.canWithdraw && (
+      {a.kind === 'claim' && (
+        <Section title="Expenses">
+          {claim.error && <Notice kind="error">{messageOf(claim.error)}</Notice>}
+          {claim.isPending && <Loading />}
+          {claim.data && <ClaimLines claim={claim.data} {...(claim.data.canCut && { cuts, onCut: setCuts })} />}
+        </Section>
+      )}
+      {(isLeave || a.kind === 'claim') && a.canWithdraw && (
         <p className="text-sm">
-          <Link to={`/app/leave/requests/${a.subjectId}`} className="font-medium text-accent underline">
-            {a.state === 'returned' ? 'Correct it and send it again' : 'See this leave'}
+          <Link to={isLeave ? `/app/leave/requests/${a.subjectId}` : `/app/claims/${a.subjectId}`} className="font-medium text-accent underline">
+            {a.state === 'returned' ? 'Correct it and send it again' : isLeave ? 'See this leave' : 'See this claim'}
           </Link>
         </p>
       )}
@@ -116,14 +127,15 @@ export function ApprovalPage() {
         />
       )}
       {open === 'move' && <MoveDialog approval={a} onClose={close} />}
-      {open && open !== 'withdraw' && open !== 'move' && <DecisionDialog approval={a} decision={open} onClose={close} />}
+      {open && open !== 'withdraw' && open !== 'move' && <DecisionDialog approval={a} decision={open} cuts={open === 'approved' ? [...cuts.values()] : []} onClose={close} />}
     </div>
   );
 }
 
-function DecisionDialog({ approval, decision, onClose }: { approval: ApprovalView; decision: Decision; onClose: () => void }) {
+function DecisionDialog(props: { approval: ApprovalView; decision: Decision; cuts: ClaimCuts; onClose: () => void }) {
+  const { approval, decision, cuts, onClose } = props;
   const { title, label, done, comment } = DECISION[decision];
-  const form = useApiForm(decisionInput, { decision, comment: '', step: approval.step }, async (values) => {
+  const form = useApiForm(decisionInput, { decision, comment: '', step: approval.step, cuts }, async (values) => {
     await api.post(`/approvals/${approval.id}/decision`, values);
     finish(onClose, done);
   });

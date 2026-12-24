@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
+import { formatDays,
   type AwayEntry,
   dateOnly,
   addDays,
@@ -9,7 +9,7 @@ import {
   type LeaveBalance,
   type LeaveBalanceRow,
   leaveCancelInput,
-  leaveFileInput,
+  fileNameInput,
   type LeaveQuote,
   leaveQuoteInput,
   leaveRecordInput,
@@ -24,7 +24,7 @@ import {
 } from '@hrms/shared';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.ts';
-import { fromDate, toDate, toDateOrNull } from '../../lib/dates.ts';
+import { formatDate, fromDate, toDate, toDateOrNull } from '../../lib/dates.ts';
 import { ApiError, messageOf } from '../../lib/errors.ts';
 import { FileReply, saveUpload } from '../../lib/files.ts';
 import { readList } from '../../lib/list.ts';
@@ -33,6 +33,7 @@ import { firstApprovers, resubmitRequest, submitRequest } from '../approvals/eng
 import { displayName } from '../people/job.ts';
 import { employeesFor, teamOf } from '../people/scope.ts';
 import { loadPeople, portionsOf, waiting } from './book.ts';
+import { tellAboutLeave } from './notices.ts';
 import { fromHundredths, mostFrom, toHundredths } from './rules.ts';
 import {
   addEntry,
@@ -167,7 +168,7 @@ export const leaveRoutes = [
     'leave.request',
     async (context) => {
       self(context);
-      const { fileName } = leaveFileInput.parse(context.req.query);
+      const { fileName } = fileNameInput.parse(context.req.query);
       const { id } = await saveUpload(context, fileName);
       return { id };
     },
@@ -342,6 +343,8 @@ export const leaveRoutes = [
       }
       await cancelLeave(context, request, reason);
       await audit({ action: 'leave.cancelled', entity: 'leave', entityId: id, before: describe(request), after: { reason } });
+      const first = formatDate(fromDate(request.startsOn));
+      await tellAboutLeave(context, [request.employeeId], request.typeId, (type) => `Your ${type} from ${first} was cancelled.`, `/app/leave/requests/${id}`);
     },
     'leaveRequest',
   ),
@@ -366,6 +369,7 @@ export const leaveRoutes = [
         before: describe(request),
         after: { to: endsOn, reason },
       });
+      await tellAboutLeave(context, [request.employeeId], request.typeId, (type) => `Your ${type} now ends on ${formatDate(endsOn)}.`, `/app/leave/requests/${id}`);
     },
     'leaveRequest',
   ),
@@ -446,6 +450,7 @@ export const leaveRoutes = [
         entityId: employeeId,
         after: { typeId, days, date, reason },
       });
+      await tellAboutLeave({ tx, me }, [employeeId], typeId, (type) => `HR changed your ${type} by ${formatDays(days)}.`);
     },
     'employee',
   ),

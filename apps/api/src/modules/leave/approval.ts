@@ -25,6 +25,8 @@ const daysOf = (r: { days: number }) => formatDays(fromHundredths(r.days));
 
 /** What the approval system needs to know about leave. */
 export const leaveApproval: Kind = {
+  path: (id) => `/app/leave/requests/${id}`,
+
   async summaries(tx, subjectIds) {
     const requests = await tx.leaveRequest.findMany({
       where: { id: { in: subjectIds } },

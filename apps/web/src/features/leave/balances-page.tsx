@@ -4,7 +4,7 @@ import { PageTitle, useSignedIn } from '../../components/app-layout.tsx';
 import { Badge } from '../../components/badge.tsx';
 import { DataTable } from '../../components/data-table.tsx';
 import { formatDates } from '../../lib/format.ts';
-import { LEAVE } from '../../lib/labels.ts';
+import { LEAVE } from '@hrms/shared/labels';
 import { toOptions, useGet } from '../../lib/options.ts';
 import { useList } from '../../lib/use-list.ts';
 import { LeaveTabs } from './leave-tabs.tsx';

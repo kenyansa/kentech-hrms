@@ -5,21 +5,26 @@
   "scripts": {
     "postinstall": "prisma generate",
     "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "dev:worker": "tsx watch --env-file=../../.env src/worker.ts",
     "start": "tsx src/server.ts",
+    "start:worker": "tsx src/worker.ts",
     "db:sample": "tsx --env-file=../../.env scripts/sample-company.ts",
     "db:migrate": "prisma migrate deploy",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
     "@hrms/shared": "*",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "cookie-parser": "^1.4.7",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
     "nodemailer": "^11.1.0",
+    "pdfkit": "^0.21.0",
     "prisma": "^7.10.1",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
@@ -28,7 +33,9 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/supertest": "^7.2.1",
+    "pdfjs-dist": "^6.5.438",
     "supertest": "^7.3.2"
   }
 }

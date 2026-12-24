@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { fromDate, toDate } from '../../lib/dates.ts';
 import type { Tx } from '../../lib/db.ts';
-import { sendEmail } from '../../lib/email.ts';
+import { queueEmails } from '../../lib/email.ts';
 import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
 import { readList } from '../../lib/list.ts';
 import { route } from '../../lib/route.ts';
@@ -134,6 +134,7 @@ export const approvalRoutes = [
       const input = decisionInput.parse(context.req.body);
       const { request, finished } = await decide(context, input);
       const kind = KINDS[request.kind as ApprovalKind];
+      if (input.decision === 'approved') await kind.reviewed?.(context, request.subjectId, input);
       if (finished) await kind.approved(context, request.subjectId);
       if (input.decision !== 'approved') await kind.stopped?.(context, request.subjectId, input.decision);
     },
@@ -178,7 +179,7 @@ export const approvalRoutes = [
 
   /** Asks for a change, or sends a returned one again with corrections. */
   route('put', '/me/profile-change', 'signed-in', async (context) => {
-    const { tx, me, req, afterCommit } = context;
+    const { tx, me, req } = context;
     if (!me.employee) throw new ApiError(409, 'no_employee_record');
     const changes = profileChangeInput.parse(req.body);
     const employeeId = me.employee.id;
@@ -196,7 +197,7 @@ export const approvalRoutes = [
         throw isUniqueViolation(err) ? new ApiError(409, 'request_open') : err;
       });
     }
-    if (fields.includes('payment')) afterCommit(() => sendEmail(paymentAskedEmail(me)).catch(() => undefined));
+    if (fields.includes('payment')) await queueEmails(tx, me.company.id, [paymentAskedEmail(me)]);
   }),
 
   route('get', '/me/stand-ins', 'signed-in', async ({ tx, me }): Promise<StandInView[]> => {

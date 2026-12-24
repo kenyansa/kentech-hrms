@@ -5,6 +5,7 @@ import type { Tx } from '../../lib/db.ts';
 import { ApiError } from '../../lib/errors.ts';
 import type { Context } from '../../lib/route.ts';
 import { type Current, isShutOut } from '../auth/session.ts';
+import { tellApprovers, tellRequester } from './notices.ts';
 
 // One approval system for every kind of request. It knows nothing about what is being approved:
 // kinds.ts says what to show and what to do once a request passes its last step.
@@ -88,20 +89,32 @@ export async function findApprovers(tx: Tx, requests: Waiting[], today: string) 
   return result;
 }
 
+/** Tells whoever has the request now, and their stand-ins. */
+async function tellWhoseTurn(tx: Tx, id: string, today: string) {
+  const [request] = await loadRequests(tx, { id });
+  const who = (await findApprovers(tx, [request!], today)).get(id)!;
+  await tellApprovers(tx, request!, [...who.approvers, ...who.standIns.keys()]);
+}
+
 export const canAct = (who: Approvers | undefined, userId: string) =>
   who !== undefined && (who.approvers.includes(userId) || who.standIns.has(userId));
 
-/** The people asking and deciding, anyone who took part, and whoever runs the workflows. */
-export async function canSeeRequest(tx: Tx, id: string, me: Current) {
+/** The people asking and deciding, and anyone who took part. */
+export async function takesPart(tx: Tx, id: string, me: Current) {
   const request = await tx.approvalRequest.findUnique({
     where: { id },
     include: { ...withSteps, actions: { select: { actorId: true } } },
   });
   if (!request) return false;
   if (request.requesterId === me.id || request.actions.some((a) => a.actorId === me.id)) return true;
-  if (me.grants['workflow.manage']) return true;
   if (request.state !== 'pending') return false;
   return canAct((await findApprovers(tx, [request], me.today)).get(id), me.id);
+}
+
+/** Whoever runs the workflows sees every request, so that they can move one that is stuck. */
+export async function canSeeRequest(tx: Tx, id: string, me: Current) {
+  if (me.grants['workflow.manage']) return (await tx.approvalRequest.count({ where: { id } })) > 0;
+  return takesPart(tx, id, me);
 }
 
 export const loadRequests = (tx: Tx, where: Prisma.ApprovalRequestWhereInput) =>
@@ -140,6 +153,7 @@ export async function submitRequest(
     data: { companyId, requestId: request.id, step: first.position, action: 'submitted', actorId: me.id },
   });
   await audit({ action: `${kind}.submitted`, entity: 'approval', entityId: request.id });
+  await tellWhoseTurn(tx, request.id, me.today);
   return request;
 }
 
@@ -170,6 +184,7 @@ export async function resubmitRequest(context: Context, id: string, amount: numb
   });
   await record(context, { ...request, step }, { action: 'submitted' });
   await audit({ action: `${request.kind}.submitted_again`, entity: 'approval', entityId: id });
+  await tellWhoseTurn(tx, id, me.today);
 }
 
 /** Records a decision. Returns true if the request has now passed its last step. */
@@ -203,6 +218,8 @@ export async function decide(
     entityId: id,
     after: { step: request.step, ...(who.soleApprover && { soleApprover: true }), ...(comment && { comment }) },
   });
+  if (next) await tellWhoseTurn(tx, id, me.today);
+  else if (request.requesterId !== me.id) await tellRequester(tx, request, decision);
   return { request, finished: decision === 'approved' && !next };
 }
 
@@ -230,4 +247,5 @@ export async function moveRequest(context: Context, userId: string) {
   await tx.approvalRequest.update({ where: { id }, data: { assigneeId: userId, waitingSince: new Date() } });
   await record(context, request, { action: 'moved', comment: `To ${user.name}` });
   await audit({ action: `${request.kind}.moved`, entity: 'approval', entityId: id, after: { to: user.name } });
+  await tellWhoseTurn(tx, id, me.today);
 }

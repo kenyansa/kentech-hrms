@@ -10,7 +10,7 @@ import { finish, FormDialog } from '../../components/form-dialog.tsx';
 import { Tabs } from '../../components/tabs.tsx';
 import { api, ApiError } from '../../lib/api.ts';
 import { formatDate, formatDateTime } from '../../lib/format.ts';
-import { EMPLOYMENT, STATUS, STATUS_TONE } from '../../lib/labels.ts';
+import { EMPLOYMENT, STATUS, STATUS_TONE } from '@hrms/shared/labels';
 import { optionsOf, toOptions, useOrganisation, usePeople } from '../../lib/options.ts';
 import { can, refresh } from '../../lib/session.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';

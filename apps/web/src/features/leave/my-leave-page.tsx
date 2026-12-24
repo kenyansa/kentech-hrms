@@ -12,7 +12,7 @@ import { Loading, Notice } from '../../components/notice.tsx';
 import { Empty } from '../../components/section.tsx';
 import { api, messageOf } from '../../lib/api.ts';
 import { formatDate, formatDates } from '../../lib/format.ts';
-import { LEAVE, LEDGER } from '../../lib/labels.ts';
+import { LEAVE, LEDGER } from '@hrms/shared/labels';
 import { useGet } from '../../lib/options.ts';
 import { can, useMe } from '../../lib/session.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';

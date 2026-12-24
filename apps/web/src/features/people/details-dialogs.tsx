@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { Field, SelectField, TextArea } from '../../components/field.tsx';
 import { finish, FormDialog } from '../../components/form-dialog.tsx';
 import { api } from '../../lib/api.ts';
-import { EMPLOYMENT, SENSITIVE } from '../../lib/labels.ts';
+import { EMPLOYMENT, SENSITIVE } from '@hrms/shared/labels';
 import { optionsOf, toOptions, useOrganisation } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 

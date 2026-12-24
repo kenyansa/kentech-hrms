@@ -3,7 +3,7 @@ import { useWatch } from 'react-hook-form';
 import { Field, SelectField, TextArea } from '../../components/field.tsx';
 import { finish, FormDialog } from '../../components/form-dialog.tsx';
 import { api } from '../../lib/api.ts';
-import { LEAVING, STATUS } from '../../lib/labels.ts';
+import { LEAVING, STATUS } from '@hrms/shared/labels';
 import { type Option, optionsOf, toOptions, useGet, useOrganisation, usePeople } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 

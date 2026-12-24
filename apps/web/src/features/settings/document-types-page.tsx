@@ -7,7 +7,7 @@ import { finish, FormDialog } from '../../components/form-dialog.tsx';
 import { Loading, Notice } from '../../components/notice.tsx';
 import { Section } from '../../components/section.tsx';
 import { api, messageOf } from '../../lib/api.ts';
-import { EMPLOYMENT } from '../../lib/labels.ts';
+import { EMPLOYMENT } from '@hrms/shared/labels';
 import { optionsOf, useGet } from '../../lib/options.ts';
 import { useApiForm } from '../../lib/use-api-form.ts';
 import { ArchiveDialog, ItemRow } from './organisation-page.tsx';

@@ -16,6 +16,7 @@ import { FileReply, saveUpload } from '../../lib/files.ts';
 import { readList } from '../../lib/list.ts';
 import { route } from '../../lib/route.ts';
 import type { Current } from '../auth/session.ts';
+import { notify } from '../notifications/notify.ts';
 import { displayName } from '../people/job.ts';
 import { employeesFor } from '../people/scope.ts';
 
@@ -157,7 +158,7 @@ export const documentRoutes = [
     'document.verify',
     async ({ tx, me, id, req, audit }) => {
       const { decision, reason } = documentDecisionInput.parse(req.body);
-      const document = await tx.document.findUniqueOrThrow({ where: { id }, include: { type: true } });
+      const document = await tx.document.findUniqueOrThrow({ where: { id }, include: { type: true, employee: true } });
       if (!mayCheck(me, document.employeeId)) throw new ApiError(403, 'own_document');
       const { count } = await tx.document.updateMany({
         where: { id, status: 'pending', replacedAt: null },
@@ -175,6 +176,13 @@ export const documentRoutes = [
         entityId: id,
         after: { type: document.type.name, ...(decision === 'rejected' && { reason }) },
       });
+      if (decision === 'rejected' && document.type.visibility !== 'hr_only') {
+        await notify(tx, me.company.id, [document.employee.userId], {
+          text: `Your ${document.type.name} was not accepted: ${reason}`,
+          path: '/app/profile/documents',
+          email: { subject: 'A document was not accepted', text: 'HR did not accept a document you sent. Sign in to see why, and send another.' },
+        });
+      }
     },
     'document',
   ),

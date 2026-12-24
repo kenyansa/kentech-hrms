@@ -6,7 +6,7 @@ import {
   type JobOnDate,
   type Organisation, type Page } from '@hrms/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { backgroundDone, testInbox } from '../src/lib/email.ts';
+import { testInbox } from '../src/lib/email.ts';
 import {
   addEmployee,
   addStaff,
@@ -19,6 +19,7 @@ import {
   resetDb,
   signIn,
   signUpOwner,
+  sendAll,
   TODAY,
 } from './helpers.ts';
 
@@ -122,7 +123,7 @@ describe('sensitive details', () => {
   it('tell the employee when their payment details change, without saying what they are', async () => {
     const details = { payment: 'M-Pesa 0700123456' };
     await hr.client.put(`/api/v1/employees/${other.employeeId}/sensitive`).send(details).expect(204);
-    await backgroundDone();
+    await sendAll();
     const email = testInbox.findLast((m) => m.to === other.email)!;
     expect(email.subject).toMatch(/payment details have changed/);
     expect(email.text).not.toContain('0700123456');

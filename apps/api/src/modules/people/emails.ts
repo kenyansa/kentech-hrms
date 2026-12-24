@@ -1,15 +1,9 @@
-import type { Email } from '../../lib/email.ts';
+import { letter } from '../../lib/email.ts';
 
 interface Person {
   name: string;
   email: string;
 }
-
-const letter = (to: Person, subject: string, ...lines: string[]): Email => ({
-  to: to.email,
-  subject,
-  text: [`Hello ${to.name},`, ...lines].join('\n\n'),
-});
 
 /** Never says what the details are. */
 export const paymentAskedEmail = (to: Person) =>

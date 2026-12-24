@@ -22,6 +22,8 @@ model Company {
   suspendedEarnsLeave Boolean   @default(true) @map("suspended_earns_leave")
   /// The month leave years start in. Fixed once any leave is recorded.
   leaveYearStartMonth Int       @default(1) @map("leave_year_start_month")
+  /// Expenses older than this are flagged.
+  claimMaxAgeDays     Int       @default(60) @map("claim_max_age_days")
   suspendedAt         DateTime? @map("suspended_at") @db.Timestamptz
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
@@ -63,6 +65,19 @@ model Company {
   leaveLedger       LeaveLedger[]
   leaveGrantBatches LeaveGrantBatch[]
 
+  expenseCategories ExpenseCategory[]
+  claims            Claim[]
+  claimLines        ClaimLine[]
+  paymentBatches    PaymentBatch[]
+  payments          Payment[]
+  paymentClaims     PaymentClaim[]
+  notifications     Notification[]
+  emailOutbox       EmailOutbox[]
+  jobRuns           JobRun[]
+  savedReports      SavedReport[]
+  reportShares      ReportShare[]
+  reportRuns        ReportRun[]
+
   @@map("company")
 }
 
@@ -82,6 +97,8 @@ model User {
   totpEnabledAt   DateTime? @map("totp_enabled_at") @db.Timestamptz
   /// Time step of the last code used, so no code works twice.
   totpLastStep    Int       @default(0) @map("totp_last_step")
+  /// Off means only security messages and approvals are emailed.
+  emailUpdates    Boolean   @default(true) @map("email_updates")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -110,6 +127,13 @@ model User {
   leaveLedger          LeaveLedger[]
   leaveBatches         LeaveGrantBatch[]    @relation("leave_batch_created")
   leaveBatchesReversed LeaveGrantBatch[]    @relation("leave_batch_reversed")
+  claims               Claim[]
+  paymentBatches       PaymentBatch[]
+  paymentsRecorded     Payment[]            @relation("payment_recorded")
+  paymentsReversed     Payment[]            @relation("payment_reversed")
+  notifications        Notification[]
+  savedReports         SavedReport[]
+  reportRuns           ReportRun[]
 
   @@unique([companyId, id])
   @@map("user")
@@ -210,6 +234,7 @@ model Role {
   permissions   RolePermission[]
   users         UserRole[]
   workflowSteps WorkflowStep[]
+  reportShares  ReportShare[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -471,6 +496,8 @@ model Employee {
   documents           Document[]
   leaveRequests       LeaveRequest[]
   leaveLedger         LeaveLedger[]
+  claims              Claim[]
+  payments            Payment[]
 
   @@unique([companyId, id])
   @@unique([companyId, userId])
@@ -634,8 +661,10 @@ model File {
   documents     Document[]
   photoOf       Employee[]
   leaveRequests LeaveRequest[]
+  claimLines    ClaimLine[]
 
   @@unique([companyId, id])
+  @@index([companyId, sha256])
   @@map("file")
 }
 
@@ -1122,4 +1151,312 @@ model LeaveGrantBatch {
   @@unique([companyId, id])
   @@unique([companyId, idempotencyKey])
   @@map("leave_grant_batch")
+}
+
+enum ClaimState {
+  draft
+  submitted
+  returned
+  rejected
+  withdrawn
+  approved
+  paid
+
+  @@map("claim_state")
+}
+
+enum PaymentMethod {
+  mpesa
+  bank
+  cash
+
+  @@map("payment_method")
+}
+
+/// All amounts are whole cents.
+model ExpenseCategory {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  name         String
+  lineLimit    Int?      @map("line_limit")
+  dayLimit     Int?      @map("day_limit")
+  monthLimit   Int?      @map("month_limit")
+  /// A receipt is needed above this. Empty means never.
+  receiptAbove Int?      @map("receipt_above")
+  position     Int       @default(100)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines   ClaimLine[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("expense_category")
+}
+
+model Claim {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String     @map("company_id") @db.Uuid
+  employeeId     String     @map("employee_id") @db.Uuid
+  title          String
+  purpose        String
+  /// The client or project it is for.
+  client         String?
+  state          ClaimState @default(draft)
+  /// What was claimed, in cents.
+  total          Int        @default(0)
+  /// What will be paid, in cents. Set by the last approval.
+  approvedTotal  Int?       @map("approved_total")
+  submittedAt    DateTime?  @map("submitted_at") @db.Timestamptz
+  approvedAt     DateTime?  @map("approved_at") @db.Timestamptz
+  /// The payment it is in now. One column, so a claim cannot be in two.
+  paymentId      String?    @map("payment_id") @db.Uuid
+  createdById    String     @map("created_by_id") @db.Uuid
+  /// From the browser, so a retry does not create it twice.
+  idempotencyKey String?    @map("idempotency_key") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee       @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  createdBy User           @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction)
+  payment   Payment?       @relation(fields: [companyId, paymentId], references: [companyId, id], onDelete: NoAction)
+  lines     ClaimLine[]
+  payments  PaymentClaim[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, employeeId])
+  @@index([companyId, state])
+  @@map("claim")
+}
+
+model ClaimLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  claimId        String   @map("claim_id") @db.Uuid
+  categoryId     String   @map("category_id") @db.Uuid
+  date           DateTime @db.Date
+  /// Cents.
+  amount         Int
+  /// Cents, when an approver allowed less.
+  approvedAmount Int?     @map("approved_amount")
+  cutReason      String?  @map("cut_reason")
+  description    String
+  fileId         String?  @map("file_id") @db.Uuid
+  /// Why there is no receipt.
+  noReceipt      String?  @map("no_receipt")
+  /// What approvers should look at, worked out when the claim was sent.
+  flags          String[]
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company  Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  claim    Claim           @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: NoAction)
+  category ExpenseCategory @relation(fields: [companyId, categoryId], references: [companyId, id], onDelete: NoAction)
+  file     File?           @relation(fields: [companyId, fileId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, fileId])
+  @@index([companyId, claimId])
+  @@map("claim_line")
+}
+
+model PaymentBatch {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  createdById    String   @map("created_by_id") @db.Uuid
+  idempotencyKey String?  @map("idempotency_key") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction)
+  payments  Payment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, idempotencyKey])
+  @@map("payment_batch")
+}
+
+/// One person's money in a batch. Never deleted: a mistake is reversed and stays on record.
+model Payment {
+  id            String         @id @default(uuid()) @db.Uuid
+  companyId     String         @map("company_id") @db.Uuid
+  batchId       String         @map("batch_id") @db.Uuid
+  employeeId    String         @map("employee_id") @db.Uuid
+  /// Cents.
+  amount        Int
+  method        PaymentMethod?
+  /// Unique in the company, apart from reversed payments. See the migration.
+  reference     String?
+  paidOn        DateTime?      @map("paid_on") @db.Date
+  recordedById  String?        @map("recorded_by_id") @db.Uuid
+  recordedAt    DateTime?      @map("recorded_at") @db.Timestamptz
+  reversedById  String?        @map("reversed_by_id") @db.Uuid
+  reversedAt    DateTime?      @map("reversed_at") @db.Timestamptz
+  reverseReason String?        @map("reverse_reason")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  batch      PaymentBatch   @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: NoAction)
+  employee   Employee       @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  recordedBy User?          @relation("payment_recorded", fields: [companyId, recordedById], references: [companyId, id], onDelete: NoAction)
+  reversedBy User?          @relation("payment_reversed", fields: [companyId, reversedById], references: [companyId, id], onDelete: NoAction)
+  /// Claims in it now. Empty once reversed.
+  current    Claim[]
+  /// Every claim it was made for, whatever happened later.
+  claims     PaymentClaim[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, batchId, employeeId])
+  @@map("payment")
+}
+
+model PaymentClaim {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  paymentId String   @map("payment_id") @db.Uuid
+  claimId   String   @map("claim_id") @db.Uuid
+  /// Cents.
+  amount    Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payment Payment @relation(fields: [companyId, paymentId], references: [companyId, id], onDelete: NoAction)
+  claim   Claim   @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, paymentId, claimId])
+  @@map("payment_claim")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  text      String
+  /// Where it leads in the app.
+  path      String
+  /// What it is about. Unique for each person, so a reminder is not repeated.
+  key       String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@unique([companyId, userId, key])
+  @@index([companyId, userId, createdAt])
+  @@map("notification")
+}
+
+/// Emails are saved here in the same transaction as the change they are about. The worker sends them.
+model EmailOutbox {
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  to        String
+  subject   String
+  /// Encrypted, because it may hold a sign-in link. Emptied once sent.
+  body      String?
+  attempts  Int       @default(0)
+  /// Not before this.
+  sendAt    DateTime  @default(now()) @map("send_at") @db.Timestamptz
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz
+  /// Set when it is given up.
+  failedAt  DateTime? @map("failed_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@map("email_outbox")
+}
+
+/// A daily job that has finished for a company.
+model JobRun {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  job       String
+  /// In the company's time zone.
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@unique([companyId, job, day])
+  @@map("job_run")
+}
+
+enum ReportFormat {
+  xlsx
+  pdf
+
+  @@map("report_format")
+}
+
+enum ReportRunState {
+  waiting
+  ready
+  failed
+
+  @@map("report_run_state")
+}
+
+model SavedReport {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  ownerId    String   @map("owner_id") @db.Uuid
+  name       String
+  /// Checked against the list of datasets every time it is used.
+  definition Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  owner   User          @relation(fields: [companyId, ownerId], references: [companyId, id], onDelete: NoAction)
+  shares  ReportShare[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, ownerId, name])
+  @@map("saved_report")
+}
+
+/// Everyone with the role can run it. Each sees only what their own permissions allow.
+model ReportShare {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  reportId  String   @map("report_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  report  SavedReport @relation(fields: [companyId, reportId], references: [companyId, id], onDelete: Cascade)
+  role    Role        @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@unique([companyId, reportId, roleId])
+  @@map("report_share")
+}
+
+/// An export. The worker deletes its file after a week.
+model ReportRun {
+  id         String         @id @default(uuid()) @db.Uuid
+  companyId  String         @map("company_id") @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  name       String
+  definition Json
+  format     ReportFormat
+  state      ReportRunState @default(waiting)
+  rows       Int?
+  attempts   Int            @default(0)
+  runAt      DateTime       @default(now()) @map("run_at") @db.Timestamptz
+  storageKey String?        @map("storage_key")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [companyId, userId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, userId, createdAt])
+  @@map("report_run")
 }

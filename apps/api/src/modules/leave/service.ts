@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { addDays, addMonths, hasBalance, type HalfDay, type LeaveRules, monthsEnd } from '@hrms/shared';
+import { formatDays, addDays, addMonths, hasBalance, type HalfDay, type LeaveRules, monthsEnd } from '@hrms/shared';
 import { Prisma } from '../../generated/prisma/client.ts';
-import { fromDate, toDate, toDateOrNull } from '../../lib/dates.ts';
+import { formatDate, fromDate, toDate, toDateOrNull } from '../../lib/dates.ts';
 import type { Tx } from '../../lib/db.ts';
 import { decrypt, encrypt } from '../../lib/encryption.ts';
 import { ApiError, type ErrorCode } from '../../lib/errors.ts';
 import type { Context } from '../../lib/route.ts';
 import type { Current } from '../auth/session.ts';
 import { holidaysFor, type LeavePerson, loadPeople, portionsOf, type Request, waiting } from './book.ts';
+import { tellAboutLeave } from './notices.ts';
 import {
   type Book,
   countDays,
@@ -21,7 +22,10 @@ import {
   project,
 } from './rules.ts';
 
-type Who = Pick<Current, 'company' | 'today'>;
+interface Who {
+  company: { id: string };
+  today: string;
+}
 
 export const noteContext = (requestId: string) => `leave_request:${requestId}:note`;
 export const readNote = ({ id, note }: { id: string; note: string | null }) =>
@@ -289,6 +293,13 @@ export async function recountLeave({ tx, me, audit }: Context, dates: string[]) 
       before: { days: request.days / 100 },
       after: { days: totalOf(portions) / 100 },
     });
+    await tellAboutLeave(
+      { tx, me },
+      [request.employeeId],
+      request.typeId,
+      (type) => `Holidays changed, so your ${type} from ${formatDate(asked.startsOn)} now uses ${formatDays(totalOf(portions) / 100)}.`,
+      `/app/leave/requests/${request.id}`,
+    );
     changed++;
   }
   if (changed > 0) await settleLeave(tx, me, [...new Set(requests.map((r) => r.employeeId))]);

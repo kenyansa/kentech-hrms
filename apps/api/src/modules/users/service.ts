@@ -1,6 +1,6 @@
 import { type InviteInput, mayGive } from '@hrms/shared';
 import { discardUnverifiedSignUp, type Tx } from '../../lib/db.ts';
-import { sendEmail } from '../../lib/email.ts';
+import { queueEmails } from '../../lib/email.ts';
 import { ApiError, isUniqueViolation } from '../../lib/errors.ts';
 import type { Context } from '../../lib/route.ts';
 import { invitationEmail } from '../auth/emails.ts';
@@ -28,7 +28,7 @@ export async function rolesToGive({ tx, me }: Context, roleIds: string[], alread
 
 /** Adds a user and emails them a link to join. */
 export async function inviteUser(context: Context, { name, email, roleIds }: InviteInput) {
-  const { tx, me, audit, afterCommit } = context;
+  const { tx, me, audit } = context;
   const roles = await rolesToGive(context, roleIds);
   const companyId = me.company.id;
   // A sign-up nobody verified within a day cannot keep hold of someone's address.
@@ -43,8 +43,7 @@ export async function inviteUser(context: Context, { name, email, roleIds }: Inv
     entityId: user.id,
     after: { name, email, roles: roles.map((r) => r.name) },
   });
-  const link = await newLink(tx, user, 'invite');
-  afterCommit(() => sendInvitation(user, me, link));
+  await sendInvitation(context, user);
   return user;
 }
 
@@ -63,11 +62,7 @@ export async function requireAnOwner(tx: Tx, companyId: string) {
   if (owners === 0) throw new ApiError(409, 'last_owner');
 }
 
-export const sendInvitation = (user: { name: string; email: string }, me: Context['me'], link: string) =>
-  sendOrExplain(() => sendEmail(invitationEmail(user, me.name, me.company.name, link)));
-
-/** The change is already saved, so say that only the email failed. */
-export const sendOrExplain = (send: () => Promise<void>) =>
-  send().catch(() => {
-    throw new ApiError(502, 'email_not_sent');
-  });
+export async function sendInvitation({ tx, me }: Context, user: { id: string; companyId: string; name: string; email: string }) {
+  const link = await newLink(tx, user, 'invite');
+  await queueEmails(tx, me.company.id, [invitationEmail(user, me.name, me.company.name, link)]);
+}
