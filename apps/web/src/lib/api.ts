@@ -13,10 +13,11 @@ export class ApiError extends Error {
 }
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isFile = body instanceof File;
   const response = await fetch(`/api/v1${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { 'Content-Type': isFile ? body.type : 'application/json' },
+    body: isFile ? body : body === undefined ? undefined : JSON.stringify(body),
   }).catch(() => {
     throw new ApiError(0);
   });
@@ -29,6 +30,9 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   get: <T>(path: string) => send<T>('GET', path),
   post: <T = void>(path: string, body?: unknown) => send<T>('POST', path, body),
+  /** Sends a file as the whole body. */
+  upload: <T = void>(path: string, file: File) => send<T>('POST', path, file),
+  delete: (path: string) => send<undefined>('DELETE', path),
   put: <T = void>(path: string, body?: unknown) => send<T>('PUT', path, body),
 };
 

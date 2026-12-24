@@ -4,24 +4,29 @@ import { type DefaultValues, type FieldValues, type Path, useForm } from 'react-
 import type { z } from 'zod';
 import { ApiError, messageOf } from './api.ts';
 
-/** A form that checks the shared Zod rules, sends itself, and shows the API's errors by the right field. */
-export function useApiForm<T extends FieldValues>(
-  schema: z.ZodType<T, T>,
-  defaultValues: DefaultValues<T>,
-  send: (values: T) => Promise<unknown>,
+/**
+ * A form that checks the shared Zod rules, sends itself, and shows the API's errors by the right
+ * field. `send` also gets only the values that the person changed.
+ */
+export function useApiForm<In extends FieldValues, Out extends object>(
+  schema: z.ZodType<Out, In>,
+  defaultValues: DefaultValues<In>,
+  send: (values: Out, changed: Partial<Out>) => Promise<unknown>,
 ) {
-  const form = useForm<T>({ resolver: zodResolver(schema), defaultValues });
+  const form = useForm<In, unknown, Out>({ resolver: zodResolver(schema), defaultValues });
+  const { isSubmitting, errors, dirtyFields } = form.formState;
   const [error, setError] = useState<ApiError | string>();
 
   const onSubmit = form.handleSubmit(async (values) => {
     setError(undefined);
+    const changed = Object.fromEntries(Object.entries(values).filter(([name]) => name in dirtyFields));
     try {
-      await send(values);
+      await send(values, changed as Partial<Out>);
     } catch (err) {
       const fields = err instanceof ApiError ? Object.entries(err.fields).filter(([name]) => name in values) : [];
-      for (const [name, message] of fields) form.setError(name as Path<T>, { message }, { shouldFocus: true });
+      for (const [name, message] of fields) form.setError(name as Path<In>, { message }, { shouldFocus: true });
       if (fields.length === 0) setError(err instanceof ApiError ? err : messageOf(err));
     }
   });
-  return { ...form, onSubmit, error, busy: form.formState.isSubmitting, errors: form.formState.errors };
+  return { ...form, onSubmit, error, busy: isSubmitting, errors };
 }

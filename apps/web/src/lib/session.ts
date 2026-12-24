@@ -43,6 +43,9 @@ export const useMe = () =>
       }),
   });
 
+/** After a change, everything on screen loads again. Simple, and never shows old values. */
+export const refresh = () => queryClient.invalidateQueries();
+
 export const refreshMe = () => queryClient.invalidateQueries({ queryKey: ME });
 
 export async function signOut() {
@@ -52,6 +55,9 @@ export async function signOut() {
   });
   forgetSession();
 }
+
+/** Whether they may read records of people other than themselves. */
+export const seesOthers = (me: Me) => me.grants['employee.read']?.some((scope) => scope !== 'own') ?? false;
 
 /** Only hides what someone cannot do. The API decides. */
 export const can = (me: Me, permission: Permission) => holds(me.grants, permission);

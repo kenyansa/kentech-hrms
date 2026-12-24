@@ -9,6 +9,8 @@ import { AppLayout, SETTINGS_NAV, useSignedIn, visible } from './components/app-
 import { Button, buttonStyle } from './components/button.tsx';
 import { Loading, Notice } from './components/notice.tsx';
 import { AccountPage } from './features/account/account-page.tsx';
+import { ApprovalPage } from './features/approvals/approval-page.tsx';
+import { ApprovalsPage, StandInPage } from './features/approvals/approvals-page.tsx';
 import { AuthPage } from './features/auth/auth-page.tsx';
 import { ForgottenPasswordPage, SetPasswordPage, VerifyEmailPage } from './features/auth/password-pages.tsx';
 import { SignInPage } from './features/auth/sign-in-page.tsx';
@@ -16,11 +18,22 @@ import { SignUpPage } from './features/auth/sign-up-page.tsx';
 import { EnterCodePage, SetUpTwoFactorPage } from './features/auth/two-factor.tsx';
 import { HomePage } from './features/home/home-page.tsx';
 import { LandingPage } from './features/home/landing-page.tsx';
+import { DirectoryPage, OrgChartPage } from './features/people/directory-page.tsx';
+import { DocumentsTab } from './features/people/documents-tab.tsx';
+import { FamilyTab } from './features/people/family-tab.tsx';
+import { HistoryTab } from './features/people/history-tab.tsx';
+import { DocumentsToCheckPage, MissingDocumentsPage, PeoplePage } from './features/people/people-page.tsx';
+import { OverviewTab, RecordLayout } from './features/people/record-page.tsx';
 import { AuditPage } from './features/settings/audit-page.tsx';
+import { CompanyPage } from './features/settings/company-page.tsx';
+import { DocumentTypesPage } from './features/settings/document-types-page.tsx';
+import { OrganisationPage } from './features/settings/organisation-page.tsx';
 import { RolesPage } from './features/settings/roles-page.tsx';
 import { SettingsLayout } from './features/settings/settings-layout.tsx';
 import { SignInsPage } from './features/settings/sign-ins-page.tsx';
 import { UsersPage } from './features/settings/users-page.tsx';
+import { WorkflowsPage } from './features/settings/workflows-page.tsx';
+import { WorkingDaysPage } from './features/settings/working-days-page.tsx';
 import { messageOf } from './lib/api.ts';
 import { queryClient, useMe } from './lib/session.ts';
 
@@ -66,6 +79,13 @@ const NotFoundPage = () => (
   </AuthPage>
 );
 
+const recordTabs = [
+  { index: true, element: <OverviewTab /> },
+  { path: 'history', element: <HistoryTab /> },
+  { path: 'documents', element: <DocumentsTab /> },
+  { path: 'family', element: <FamilyTab /> },
+];
+
 const router = createBrowserRouter([
   {
     element: <SignedOutOnly />,
@@ -86,6 +106,19 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'account', element: <AccountPage /> },
+      { path: 'directory', element: <DirectoryPage /> },
+      { path: 'directory/chart', element: <OrgChartPage /> },
+      { path: 'people', element: <PeoplePage /> },
+      { path: 'people/to-check', element: <DocumentsToCheckPage /> },
+      { path: 'people/missing', element: <MissingDocumentsPage /> },
+      { path: 'people/:id', element: <RecordLayout />, children: recordTabs },
+      { path: 'profile', element: <RecordLayout mine />, children: recordTabs },
+      // Keyed, because the lists share one component but not their page or search.
+      { path: 'approvals', element: <ApprovalsPage key="inbox" view="inbox" /> },
+      { path: 'approvals/mine', element: <ApprovalsPage key="mine" view="mine" /> },
+      { path: 'approvals/all', element: <ApprovalsPage key="all" view="all" /> },
+      { path: 'approvals/stand-in', element: <StandInPage /> },
+      { path: 'approvals/:id', element: <ApprovalPage /> },
       {
         path: 'settings',
         element: <SettingsLayout />,
@@ -93,6 +126,11 @@ const router = createBrowserRouter([
           { index: true, element: <FirstSetting /> },
           { path: 'users', element: <UsersPage /> },
           { path: 'roles', element: <RolesPage /> },
+          { path: 'company', element: <CompanyPage /> },
+          { path: 'organisation', element: <OrganisationPage /> },
+          { path: 'working-days', element: <WorkingDaysPage /> },
+          { path: 'documents', element: <DocumentTypesPage /> },
+          { path: 'approvals', element: <WorkflowsPage /> },
           { path: 'sign-ins', element: <SignInsPage /> },
           { path: 'audit-log', element: <AuditPage /> },
         ],
