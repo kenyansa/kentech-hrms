@@ -1,6 +1,6 @@
 # KenTech HRMS
 
-HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes, the audit log, job history, approvals, files, leave, claims, notifications, reports or Docker.
+HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes, the audit log, job history, approvals, files, leave, claims, notifications, reports, schedules, roles, backups or Docker.
 
 ## Rules
 
@@ -13,7 +13,8 @@ HR system for several companies. `plan.md` is the spec (kept locally, not in thi
 - **Leave days are whole hundredths**, and all leave arithmetic is in `modules/leave/rules.ts`. Call `settleLeave()` before adding to the ledger.
 - **Check input with Zod.** Schemas used by both sides live in `packages/shared`. A form sends the checked value, so a schema must accept its own output.
 - **Tell people with `notify()`, or `queueEmails()` for an email alone**, inside the transaction. Only the worker sends. Daily jobs must be safe to repeat.
-- **Reports read through a dataset** in `modules/reports/datasets.ts`, with its permission. Mark private fields `secret`.
+- **Reports read through a dataset** in `modules/reports/datasets.ts`, with its permission. Mark private fields `secret`, and those that must not be emailed `inside`.
+- **A new permission** needs a line in `packages/shared/src/roles.ts` before companies can give it.
 - **Record every change** with `audit()`, in the same transaction.
 - **Never log or email** passwords, tokens, ID numbers, bank details or medical reasons. Store sensitive fields with `encrypt()`.
 - Money is whole cents: `parseMoney()` and `formatMoney()`. Times are UTC in the database and shown in the company's time zone.
@@ -22,7 +23,7 @@ HR system for several companies. `plan.md` is the spec (kept locally, not in thi
 
 ## Commands
 
-`npm run dev` · `typecheck` · `lint` · `test` · `test:e2e` · `db:migrate` · `db:sample` (200 made-up people) · `mail` (latest development email) · `docker:setup`, `docker`, `docker:stop`, `docker:logs`, `docker:sample`
+`npm run dev` · `typecheck` · `lint` · `test` · `test:e2e` · `db:migrate` · `db:sample` (200 made-up people) · `mail` (latest development email) · `docker:setup`, `docker`, `docker:stop`, `docker:logs`, `docker:sample`, `docker:backup`, `docker:restore`
 
 Before saying something is done, run `typecheck`, `lint` and `test`; also `test:e2e` if a screen changed. `test` and `test:e2e` share a database, so run one at a time.
 
