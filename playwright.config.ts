@@ -19,6 +19,9 @@ const env = {
   WEB_ORIGIN,
 };
 
+// Here as well as in the servers, so tests can add a sample company to the same database.
+Object.assign(process.env, env);
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
@@ -31,6 +34,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'npm run start -w @hrms/api', url: `http://localhost:${PORT}/api/health`, env },
-    { command: 'npm run dev -w @hrms/web', url: WEB_ORIGIN, env },
+    // The built app, as people get it. It also loads far faster than hundreds of source files.
+    { command: 'npm run build -w @hrms/web && npm run preview -w @hrms/web', url: WEB_ORIGIN, env },
   ],
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { expectAccessible, linkFor, nextCode, PASSWORD, setUpTwoFactor, signIn } from './helpers.ts';
+import { expectAccessible, goTo, linkFor, nextCode, PASSWORD, setUpTwoFactor, signIn } from './helpers.ts';
 
 test('a new owner signs up, turns on two-factor login and invites someone who can sign in', async ({ page, browser }) => {
   const id = randomUUID().slice(0, 8);
@@ -35,7 +35,7 @@ test('a new owner signs up, turns on two-factor login and invites someone who ca
   await expect(page.getByRole('heading', { name: 'Hello, Asha' })).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole('link', { name: 'Settings' }).click();
+  await goTo(page, 'Settings');
   await page.getByRole('button', { name: 'Invite someone' }).click();
   await expectAccessible(page);
   await page.getByLabel('Name', { exact: true }).fill('Baraka Otieno');
