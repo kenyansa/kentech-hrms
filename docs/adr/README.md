@@ -16,5 +16,6 @@ Each record explains one decision that would be costly to reverse: what forced i
 | [10](0010-dated-job-history.md) | Job changes are dated entries | Accepted |
 | [11](0011-approvals.md) | One approval system for every kind of request | Accepted |
 | [12](0012-files.md) | Uploaded files | Accepted |
+| [13](0013-leave-ledger.md) | Leave balances from a ledger that is only added to | Accepted |
 
 **Adding one.** Copy the headings of an existing record and take the next number. Do not rewrite an accepted record when the decision changes: write a new one, and mark the old one "Replaced by ADR n".

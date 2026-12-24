@@ -2,7 +2,7 @@
 
 An HR system for several companies. Each company signs up, invites its people, and gives each one a role that decides what they can see and do.
 
-**Built so far:** sign-up, email verification, sign-in, password reset, two-factor login, invitations, roles with scopes, sign-in history, the audit log, branches and departments, employee records with dated job history, the directory and org chart, documents, beneficiaries, and approvals. Leave comes next, then claims and reports.
+**Built so far:** sign-up, email verification, sign-in, password reset, two-factor login, invitations, roles with scopes, sign-in history, the audit log, branches and departments, employee records with dated job history, the directory and org chart, documents, beneficiaries, approvals, and leave. Claims, notifications and reports come next.
 
 ## Run it on your computer
 

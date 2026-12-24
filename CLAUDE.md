@@ -1,6 +1,6 @@
 # KenTech HRMS
 
-HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes, the audit log, job history, approvals or files.
+HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes, the audit log, job history, approvals, files or leave.
 
 ## Rules
 
@@ -10,6 +10,7 @@ HR system for several companies. `plan.md` is the spec (kept locally, not in thi
 - **A new table needs** `company_id`, foreign keys that include it, row-level security, a policy, and only the grants it needs. Copy the first migration.
 - **Never edit a migration that has been pushed.** Add a new one.
 - **People's records go through `employeesFor()`**, or a `Resource` on the route. It turns someone's scopes into a filter. For what was true on a date, use `jobsOn()`.
+- **Leave days are whole hundredths**, and all leave arithmetic is in `modules/leave/rules.ts`. Call `settleLeave()` before adding to the ledger.
 - **Check input with Zod.** Schemas used by both sides live in `packages/shared`.
 - **Record every change** with `audit()`, in the same transaction.
 - **Never log or email** passwords, tokens, ID numbers, bank details or medical reasons. Store sensitive fields with `encrypt()`.
