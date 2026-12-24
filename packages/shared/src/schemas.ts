@@ -52,6 +52,10 @@ export interface Me {
   name: string;
   email: string;
   company: { id: string; name: string };
+  /** Today in the company's time zone. */
+  today: string;
+  /** Their own HR record, if they have one. */
+  employeeId: string | null;
   roles: string[];
   /** Empty until `next` is null. */
   grants: Grants;
@@ -75,7 +79,7 @@ export interface RecoveryCodes {
   codes: string[];
 }
 
-export type UserStatus = 'invited' | 'invite_expired' | 'unverified' | 'active' | 'disabled';
+export type UserStatus = 'invited' | 'invite_expired' | 'unverified' | 'active' | 'no_access' | 'disabled';
 
 export interface UserView {
   id: string;
