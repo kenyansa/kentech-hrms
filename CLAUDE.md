@@ -1,6 +1,6 @@
 # KenTech HRMS
 
-HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes or the audit log.
+HR system for several companies. `plan.md` is the spec (kept locally, not in this repository). `docs/adr/` explains why things are the way they are: read the matching ADR before changing sign-in, permissions, company isolation, routes, the audit log, job history, approvals or files.
 
 ## Rules
 
@@ -9,6 +9,7 @@ HR system for several companies. `plan.md` is the spec (kept locally, not in thi
 - **Every API route uses `route()` or `publicRoute()`** and joins the list in `apps/api/src/app.ts`. Adding a public route means changing the list in `every-route.test.ts` on purpose.
 - **A new table needs** `company_id`, foreign keys that include it, row-level security, a policy, and only the grants it needs. Copy the first migration.
 - **Never edit a migration that has been pushed.** Add a new one.
+- **People's records go through `employeesFor()`**, or a `Resource` on the route. It turns someone's scopes into a filter. For what was true on a date, use `jobsOn()`.
 - **Check input with Zod.** Schemas used by both sides live in `packages/shared`.
 - **Record every change** with `audit()`, in the same transaction.
 - **Never log or email** passwords, tokens, ID numbers, bank details or medical reasons. Store sensitive fields with `encrypt()`.
@@ -18,7 +19,7 @@ HR system for several companies. `plan.md` is the spec (kept locally, not in thi
 
 ## Commands
 
-`npm run dev` · `typecheck` · `lint` · `test` · `test:e2e` · `db:migrate` · `mail` (latest development email)
+`npm run dev` · `typecheck` · `lint` · `test` · `test:e2e` · `db:migrate` · `db:sample` (200 made-up people) · `mail` (latest development email)
 
 Before saying something is done, run `typecheck`, `lint` and `test`; also `test:e2e` if a screen changed. `test` and `test:e2e` share a database, so run one at a time.
 

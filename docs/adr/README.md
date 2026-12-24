@@ -13,5 +13,8 @@ Each record explains one decision that would be costly to reverse: what forced i
 | [7](0007-postgres-and-express.md) | Express and PostgreSQL, without Redis | Accepted |
 | [8](0008-audit-log.md) | An audit log the application cannot rewrite | Accepted |
 | [9](0009-hr-gives-manager-role.md) | HR may give the Manager role | Accepted; amends 3 |
+| [10](0010-dated-job-history.md) | Job changes are dated entries | Accepted |
+| [11](0011-approvals.md) | One approval system for every kind of request | Accepted |
+| [12](0012-files.md) | Uploaded files | Accepted |
 
 **Adding one.** Copy the headings of an existing record and take the next number. Do not rewrite an accepted record when the decision changes: write a new one, and mark the old one "Replaced by ADR n".

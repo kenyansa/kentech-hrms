@@ -2,7 +2,7 @@
 
 An HR system for several companies. Each company signs up, invites its people, and gives each one a role that decides what they can see and do.
 
-**Built so far:** sign-up, email verification, sign-in, password reset, two-factor login, invitations, roles with scopes, sign-in history and the audit log. Employee records, documents and approvals come next, then leave, claims and reports.
+**Built so far:** sign-up, email verification, sign-in, password reset, two-factor login, invitations, roles with scopes, sign-in history, the audit log, branches and departments, employee records with dated job history, the directory and org chart, documents, beneficiaries, and approvals. Leave comes next, then claims and reports.
 
 ## Run it on your computer
 
@@ -20,6 +20,8 @@ Open http://localhost:5174 and set up a company. Emails are saved in `var/mail` 
 ```sh
 npm run mail
 ```
+
+To try it with 200 made-up people, run `npm run db:sample`. It prints a login for each role.
 
 `db:setup` uses `sudo -u postgres psql`. If your PostgreSQL works differently, give your own command: `PG_ADMIN="psql -h localhost -U postgres" npm run db:setup`
 
