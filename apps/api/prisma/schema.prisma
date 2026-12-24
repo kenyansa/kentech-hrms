@@ -12,14 +12,16 @@ datasource db {
 }
 
 model Company {
-  id               String    @id @default(uuid()) @db.Uuid
-  name             String
-  timeZone         String    @default("Africa/Nairobi") @map("time_zone")
-  currency         String    @default("KES")
+  id                  String    @id @default(uuid()) @db.Uuid
+  name                String
+  timeZone            String    @default("Africa/Nairobi") @map("time_zone")
+  currency            String    @default("KES")
   /// Asks plain employees for a second factor too. Everyone else always needs one.
-  requireTwoFactor Boolean   @default(false) @map("require_two_factor")
-  suspendedAt      DateTime? @map("suspended_at") @db.Timestamptz
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  requireTwoFactor    Boolean   @default(false) @map("require_two_factor")
+  suspendedCanSignIn  Boolean   @default(false) @map("suspended_can_sign_in")
+  suspendedEarnsLeave Boolean   @default(true) @map("suspended_earns_leave")
+  suspendedAt         DateTime? @map("suspended_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   users           User[]
   sessions        Session[]
@@ -30,6 +32,27 @@ model Company {
   rolePermissions RolePermission[]
   userRoles       UserRole[]
   auditLog        AuditLog[]
+
+  branches            Branch[]
+  departments         Department[]
+  jobTitles           JobTitle[]
+  workSchedules       WorkSchedule[]
+  holidays            Holiday[]
+  employees           Employee[]
+  jobHistory          JobHistory[]
+  emergencyContacts   EmergencyContact[]
+  relatedPeople       RelatedPerson[]
+  beneficiaryVersions BeneficiaryVersion[]
+  beneficiaryShares   BeneficiaryShare[]
+  profileChanges      ProfileChange[]
+  files               File[]
+  documentTypes       DocumentType[]
+  documents           Document[]
+  workflowVersions    WorkflowVersion[]
+  workflowSteps       WorkflowStep[]
+  approvalRequests    ApprovalRequest[]
+  approvalActions     ApprovalAction[]
+  standIns            ApproverStandIn[]
 
   @@map("company")
 }
@@ -59,6 +82,20 @@ model User {
   emailLinks    EmailLink[]
   roles         UserRole[]
   auditLog      AuditLog[]
+
+  employee         Employee?
+  jobChanges       JobHistory[]
+  files            File[]
+  uploaded         Document[]           @relation("uploaded")
+  verified         Document[]           @relation("verified")
+  beneficiaries    BeneficiaryVersion[]
+  workflowSteps    WorkflowStep[]
+  approvalRequests ApprovalRequest[]    @relation("requester")
+  movedToMe        ApprovalRequest[]    @relation("assignee")
+  approvalActions  ApprovalAction[]     @relation("actor")
+  actedFor         ApprovalAction[]     @relation("on_behalf_of")
+  away             ApproverStandIn[]    @relation("away")
+  standsIn         ApproverStandIn[]    @relation("stand_in")
 
   @@unique([companyId, id])
   @@map("user")
@@ -155,9 +192,10 @@ model Role {
   builtIn   String?  @map("built_in")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  permissions RolePermission[]
-  users       UserRole[]
+  company       Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions   RolePermission[]
+  users         UserRole[]
+  workflowSteps WorkflowStep[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -226,4 +264,573 @@ model RateLimit {
   resetAt DateTime @map("reset_at") @db.Timestamptz
 
   @@map("rate_limit")
+}
+
+// Organisation. These are archived, not deleted, because history names them.
+
+model Branch {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  name       String
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+  holidays  Holiday[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("branch")
+}
+
+model Department {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  name              String
+  parentId          String?   @map("parent_id") @db.Uuid
+  /// Includes the departments below this one, like the count of employees it is compared with.
+  approvedHeadcount Int?      @map("approved_headcount")
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent    Department?  @relation("tree", fields: [companyId, parentId], references: [companyId, id], onDelete: NoAction)
+  children  Department[] @relation("tree")
+  employees Employee[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("department")
+}
+
+model JobTitle {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  name       String
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("job_title")
+}
+
+model WorkSchedule {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  name       String
+  /// ISO days: 1 is Monday, 7 is Sunday.
+  workDays   Int[]     @map("work_days")
+  /// Used by everyone without a schedule of their own. One per company.
+  isDefault  Boolean   @default(false) @map("is_default")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("work_schedule")
+}
+
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  date      DateTime @db.Date
+  /// Empty means every branch.
+  branchId  String?  @map("branch_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch  Branch? @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, date])
+  @@map("holiday")
+}
+
+enum EmployeeStatus {
+  invited
+  probation
+  active
+  suspended
+  notice
+  exited
+
+  @@map("employee_status")
+}
+
+enum EmploymentType {
+  permanent
+  fixed_term
+  casual
+  intern
+
+  @@map("employment_type")
+}
+
+enum Sex {
+  female
+  male
+
+  @@map("sex")
+}
+
+enum LeavingReason {
+  resignation
+  redundancy
+  dismissal
+  retirement
+  contract_ended
+  death
+  other
+
+  @@map("leaving_reason")
+}
+
+/// An HR record. Never deleted. The login, if there is one, is a user.
+model Employee {
+  id             String         @id @default(uuid()) @db.Uuid
+  companyId      String         @map("company_id") @db.Uuid
+  /// Empty for people without a login.
+  userId         String?        @map("user_id") @db.Uuid
+  staffNumber    String         @map("staff_number")
+  legalName      String         @map("legal_name")
+  preferredName  String?        @map("preferred_name")
+  dateOfBirth    DateTime?      @map("date_of_birth") @db.Date
+  /// Used only for leave eligibility.
+  sex            Sex?
+  nationality    String?
+  photoFileId    String?        @map("photo_file_id") @db.Uuid
+  workEmail      String?        @map("work_email")
+  workPhone      String?        @map("work_phone")
+  personalEmail  String?        @map("personal_email")
+  phone          String?
+  address        String?
+  // Encrypted from here to payment.
+  nationalId     String?        @map("national_id")
+  kraPin         String?        @map("kra_pin")
+  nssfNumber     String?        @map("nssf_number")
+  shaNumber      String?        @map("sha_number")
+  payment        String?
+  // As they are today. job_history says what they were on any date.
+  status         EmployeeStatus
+  branchId       String?        @map("branch_id") @db.Uuid
+  departmentId   String?        @map("department_id") @db.Uuid
+  jobTitleId     String?        @map("job_title_id") @db.Uuid
+  managerId      String?        @map("manager_id") @db.Uuid
+  workScheduleId String?        @map("work_schedule_id") @db.Uuid
+  employmentType EmploymentType @map("employment_type")
+  startDate      DateTime       @map("start_date") @db.Date
+  probationEnd   DateTime?      @map("probation_end") @db.Date
+  contractEnd    DateTime?      @map("contract_end") @db.Date
+  leavingReason  LeavingReason? @map("leaving_reason")
+  noticeDate     DateTime?      @map("notice_date") @db.Date
+  lastDay        DateTime?      @map("last_day") @db.Date
+  leavingNotes   String?        @map("leaving_notes")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                User?                @relation(fields: [companyId, userId], references: [companyId, id], onDelete: NoAction)
+  photo               File?                @relation(fields: [companyId, photoFileId], references: [companyId, id], onDelete: NoAction)
+  branch              Branch?              @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: NoAction)
+  department          Department?          @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: NoAction)
+  jobTitle            JobTitle?            @relation(fields: [companyId, jobTitleId], references: [companyId, id], onDelete: NoAction)
+  workSchedule        WorkSchedule?        @relation(fields: [companyId, workScheduleId], references: [companyId, id], onDelete: NoAction)
+  manager             Employee?            @relation("reports", fields: [companyId, managerId], references: [companyId, id], onDelete: NoAction)
+  reports             Employee[]           @relation("reports")
+  history             JobHistory[]
+  emergencyContacts   EmergencyContact[]
+  relatedPeople       RelatedPerson[]
+  beneficiaryVersions BeneficiaryVersion[]
+  profileChanges      ProfileChange[]
+  documents           Document[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, userId])
+  @@unique([companyId, staffNumber])
+  @@index([companyId, managerId])
+  @@index([companyId, departmentId])
+  @@index([companyId, status])
+  @@map("employee")
+}
+
+enum JobField {
+  status
+  branch
+  department
+  job_title
+  manager
+
+  @@map("job_field")
+}
+
+/// Only added to. The value on a date is the newest entry dated on or before it.
+model JobHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  field         JobField
+  effectiveDate DateTime @map("effective_date") @db.Date
+  /// A status, or the ID of a branch, department, job title or manager.
+  oldValue      String?  @map("old_value")
+  newValue      String?  @map("new_value")
+  reason        String?
+  changedById   String?  @map("changed_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  changedBy User?    @relation(fields: [companyId, changedById], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, employeeId, field, effectiveDate])
+  @@map("job_history")
+}
+
+model EmergencyContact {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  employeeId   String   @map("employee_id") @db.Uuid
+  name         String
+  relationship String
+  phone        String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, employeeId])
+  @@map("emergency_contact")
+}
+
+/// Family and others. One person can be next of kin, a dependant and a beneficiary.
+model RelatedPerson {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  employeeId   String    @map("employee_id") @db.Uuid
+  name         String
+  relationship String
+  dateOfBirth  DateTime? @map("date_of_birth") @db.Date
+  phone        String?
+  isNextOfKin  Boolean   @default(false) @map("is_next_of_kin")
+  isDependant  Boolean   @default(false) @map("is_dependant")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee           @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  shares    BeneficiaryShare[]
+  documents Document[]
+
+  @@unique([companyId, id])
+  @@index([companyId, employeeId])
+  @@map("related_person")
+}
+
+/// A submitted list. Every one is kept; the highest version counts.
+model BeneficiaryVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  version       Int
+  submittedById String   @map("submitted_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee    Employee           @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  submittedBy User               @relation(fields: [companyId, submittedById], references: [companyId, id], onDelete: NoAction)
+  shares      BeneficiaryShare[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeId, version])
+  @@map("beneficiary_version")
+}
+
+model BeneficiaryShare {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  versionId     String    @map("version_id") @db.Uuid
+  personId      String    @map("person_id") @db.Uuid
+  // As they were when submitted.
+  name          String
+  relationship  String
+  dateOfBirth   DateTime? @map("date_of_birth") @db.Date
+  guardianName  String?   @map("guardian_name")
+  guardianPhone String?   @map("guardian_phone")
+  /// Hundredths of a percent, so 10000 is everything.
+  share         Int
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  version BeneficiaryVersion @relation(fields: [companyId, versionId], references: [companyId, id], onDelete: NoAction)
+  person  RelatedPerson      @relation(fields: [companyId, personId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, versionId, personId])
+  @@map("beneficiary_share")
+}
+
+/// What an employee has asked to change. The approval request holds its state.
+model ProfileChange {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  /// Names of the fields, to show in lists.
+  fields     String[]
+  /// The new values as encrypted JSON, because they may hold ID and bank details.
+  changes    String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, employeeId])
+  @@map("profile_change")
+}
+
+model File {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  /// A random name in the file store, unrelated to the original name.
+  storageKey   String   @unique @map("storage_key")
+  name         String
+  type         String
+  size         Int
+  sha256       String
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  uploadedBy User       @relation(fields: [companyId, uploadedById], references: [companyId, id], onDelete: NoAction)
+  documents  Document[]
+  photoOf    Employee[]
+
+  @@unique([companyId, id])
+  @@map("file")
+}
+
+enum DocumentVisibility {
+  employee_and_hr
+  hr_only
+
+  @@map("document_visibility")
+}
+
+model DocumentType {
+  id            String             @id @default(uuid()) @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
+  name          String
+  /// Employment types that must provide it. Empty means nobody must.
+  requiredFor   EmploymentType[]   @map("required_for")
+  expires       Boolean            @default(false)
+  visibility    DocumentVisibility @default(employee_and_hr)
+  /// It is about a relative or beneficiary, not the employee.
+  aboutRelative Boolean            @default(false) @map("about_relative")
+  archivedAt    DateTime?          @map("archived_at") @db.Timestamptz
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("document_type")
+}
+
+enum DocumentStatus {
+  pending
+  verified
+  rejected
+
+  @@map("document_status")
+}
+
+/// One version of an uploaded document.
+model Document {
+  id              String         @id @default(uuid()) @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  employeeId      String         @map("employee_id") @db.Uuid
+  typeId          String         @map("type_id") @db.Uuid
+  personId        String?        @map("person_id") @db.Uuid
+  fileId          String         @map("file_id") @db.Uuid
+  /// Shared by every version of the same document.
+  seriesId        String         @map("series_id") @db.Uuid
+  version         Int            @default(1)
+  /// Set when a newer version replaces this one.
+  replacedAt      DateTime?      @map("replaced_at") @db.Timestamptz
+  /// "Expired" is worked out from the date, not stored.
+  status          DocumentStatus @default(pending)
+  expiresOn       DateTime?      @map("expires_on") @db.Date
+  rejectionReason String?        @map("rejection_reason")
+  uploadedById    String         @map("uploaded_by_id") @db.Uuid
+  checkedById     String?        @map("checked_by_id") @db.Uuid
+  checkedAt       DateTime?      @map("checked_at") @db.Timestamptz
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee       @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  type       DocumentType   @relation(fields: [companyId, typeId], references: [companyId, id], onDelete: NoAction)
+  person     RelatedPerson? @relation(fields: [companyId, personId], references: [companyId, id], onDelete: NoAction)
+  file       File           @relation(fields: [companyId, fileId], references: [companyId, id], onDelete: NoAction)
+  uploadedBy User           @relation("uploaded", fields: [companyId, uploadedById], references: [companyId, id], onDelete: NoAction)
+  checkedBy  User?          @relation("verified", fields: [companyId, checkedById], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, seriesId, version])
+  @@index([companyId, employeeId])
+  @@index([companyId, status])
+  @@map("document")
+}
+
+enum ApproverKind {
+  line_manager
+  managers_manager
+  role
+  person
+
+  @@map("approver_kind")
+}
+
+enum ApprovalState {
+  pending
+  approved
+  rejected
+  returned
+  withdrawn
+
+  @@map("approval_state")
+}
+
+enum ApprovalActionKind {
+  submitted
+  approved
+  rejected
+  returned
+  withdrawn
+  moved
+
+  @@map("approval_action_kind")
+}
+
+/// Never changed. A new version applies to new requests; those in progress finish on their own.
+model WorkflowVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  /// The kind of request, such as "profile_change". The list is in code.
+  kind      String
+  version   Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  steps    WorkflowStep[]
+  requests ApprovalRequest[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, kind, version])
+  @@map("workflow_version")
+}
+
+model WorkflowStep {
+  id        String       @id @default(uuid()) @db.Uuid
+  companyId String       @map("company_id") @db.Uuid
+  versionId String       @map("version_id") @db.Uuid
+  position  Int
+  approver  ApproverKind
+  roleId    String?      @map("role_id") @db.Uuid
+  userId    String?      @map("user_id") @db.Uuid
+  /// The step is skipped below this many cents or days.
+  minimum   Int?
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  version WorkflowVersion @relation(fields: [companyId, versionId], references: [companyId, id], onDelete: NoAction)
+  role    Role?           @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: NoAction)
+  user    User?           @relation(fields: [companyId, userId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@unique([companyId, versionId, position])
+  @@map("workflow_step")
+}
+
+model ApprovalRequest {
+  id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @map("company_id") @db.Uuid
+  kind         String
+  /// The record this decides, such as a profile change.
+  subjectId    String        @map("subject_id") @db.Uuid
+  requesterId  String        @map("requester_id") @db.Uuid
+  versionId    String        @map("version_id") @db.Uuid
+  state        ApprovalState @default(pending)
+  /// Position of the step it waits on.
+  step         Int
+  /// Cents or days, for steps with a minimum.
+  amount       Int?
+  /// Set when HR moved the current step to someone else.
+  assigneeId   String?       @map("assignee_id") @db.Uuid
+  /// When the current step began, for reminders.
+  waitingSince DateTime      @default(now()) @map("waiting_since") @db.Timestamptz
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requester User             @relation("requester", fields: [companyId, requesterId], references: [companyId, id], onDelete: NoAction)
+  version   WorkflowVersion  @relation(fields: [companyId, versionId], references: [companyId, id], onDelete: NoAction)
+  assignee  User?            @relation("assignee", fields: [companyId, assigneeId], references: [companyId, id], onDelete: NoAction)
+  actions   ApprovalAction[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, kind, subjectId])
+  @@index([companyId, state])
+  @@map("approval_request")
+}
+
+/// Only added to.
+model ApprovalAction {
+  id           String             @id @default(uuid()) @db.Uuid
+  companyId    String             @map("company_id") @db.Uuid
+  requestId    String             @map("request_id") @db.Uuid
+  step         Int
+  action       ApprovalActionKind
+  actorId      String             @map("actor_id") @db.Uuid
+  /// Set when a stand-in acted for someone away.
+  onBehalfOfId String?            @map("on_behalf_of_id") @db.Uuid
+  /// An owner decided their own request because nobody else could.
+  soleApprover Boolean            @default(false) @map("sole_approver")
+  comment      String?
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  request    ApprovalRequest @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: NoAction)
+  actor      User            @relation("actor", fields: [companyId, actorId], references: [companyId, id], onDelete: NoAction)
+  onBehalfOf User?           @relation("on_behalf_of", fields: [companyId, onBehalfOfId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, requestId])
+  @@map("approval_action")
+}
+
+model ApproverStandIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  standInId String   @map("stand_in_id") @db.Uuid
+  startsOn  DateTime @map("starts_on") @db.Date
+  endsOn    DateTime @map("ends_on") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation("away", fields: [companyId, userId], references: [companyId, id], onDelete: NoAction)
+  standIn User    @relation("stand_in", fields: [companyId, standInId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, userId])
+  @@map("approver_stand_in")
 }
