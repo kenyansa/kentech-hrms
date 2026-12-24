@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["scripts", "e2e", "*.config.ts"]
+  "include": ["scripts", "docker", "e2e", "*.config.ts"]
 }

@@ -19,6 +19,9 @@
     "docker:stop": "docker compose --env-file .env.docker down",
     "docker:logs": "docker compose --env-file .env.docker logs -f --tail 100",
     "docker:sample": "docker compose --env-file .env.docker exec api node --import tsx scripts/sample-company.ts",
+    "docker:backup": "docker compose --env-file .env.docker run --rm backup now",
+    "docker:restore": "docker compose --env-file .env.docker stop api worker backup && docker compose --env-file .env.docker run --rm --build restore restore",
+    "docker:suspend": "docker compose --env-file .env.docker exec api node --import tsx scripts/suspend-company.ts",
     "mail": "node scripts/latest-mail.ts",
     "logo": "node scripts/build-logo.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json",
@@ -45,6 +48,8 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
+    "effect": "^3.22.5",
+    "mysql2": "^3.27.0",
     "unzipper": "^0.12.5",
     "uuid": "^11.1.1"
   }

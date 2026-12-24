@@ -1,4 +1,5 @@
-# Two images from one file: "api" also runs the worker and the migrations, "web" serves the app.
+# Three images from one file: "api" also runs the worker and the migrations, "web" serves the app,
+# and "backup" copies the data.
 FROM node:24-slim AS base
 # Prisma's migration engine needs OpenSSL, which the slim image leaves out.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -20,6 +21,16 @@ RUN npm run build --workspace @hrms/web
 FROM caddy:2-alpine AS web
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web-build /app/apps/web/dist /srv
+
+# The same PostgreSQL as the database, so its tools always fit.
+FROM postgres:16-alpine AS backup
+RUN apk add --no-cache nodejs
+RUN mkdir -p /backups /data/files && chown -R 1000:1000 /backups /data
+COPY docker/backup.ts /app/backup.ts
+# The user that owns the files in the API's image.
+USER 1000:1000
+ENTRYPOINT ["node", "/app/backup.ts"]
+CMD ["loop"]
 
 FROM base AS api
 RUN npm ci --omit=dev --workspace @hrms/api --workspace @hrms/shared --no-audit --no-fund && npm cache clean --force

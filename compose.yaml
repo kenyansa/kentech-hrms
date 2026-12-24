@@ -80,6 +80,40 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Every night, for 30 days. "npm run docker:backup" makes one now.
+  backup: &backup
+    image: hrms-backup
+    build: { context: ., target: backup }
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - files:/data/files:ro
+      # A folder on another disk, or one that is copied elsewhere, is safer than Docker's own.
+      - ${BACKUP_DIR:-backups}:/backups
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${DB_ADMIN_PASSWORD}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Only for "npm run docker:restore". It may write to the files, and needs nothing but the database.
+  restore:
+    <<: *backup
+    profiles: [restore]
+    restart: "no"
+    command: [restore, latest]
+    volumes:
+      - files:/data/files
+      - ${BACKUP_DIR:-backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
   web:
     image: hrms-web
     build: { context: ., target: web }
@@ -107,4 +141,5 @@ services:
 volumes:
   db:
   files:
+  backups:
   caddy:

@@ -14,7 +14,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -45,7 +45,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -57,5 +57,14 @@ jobs:
       # Through Caddy to the API and the database, and the app itself.
       - run: curl --fail --silent http://localhost:8080/api/health
       - run: curl --fail --silent --output /dev/null http://localhost:8080/app
+      # The only proof that backups work: lose everything, and get it back.
+      - run: npm run docker:backup
+      - run: docker compose --env-file .env.docker down
+      - run: docker volume rm hrms_db hrms_files
+      - run: npm run docker:restore -- latest
+      - run: npm run docker
+      - run: >-
+          curl --fail --silent -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json'
+          -d '{"email":"employee@baobab.example","password":"baobab shade river"}' http://localhost:8080/api/v1/auth/sign-in
       - if: failure()
         run: docker compose --env-file .env.docker logs
