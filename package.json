@@ -1,0 +1,41 @@
+{
+  "name": "hrms",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w @hrms/api\" \"npm run dev -w @hrms/web\"",
+    "db:setup": "node scripts/db-setup.ts",
+    "db:migrate": "npm run db:migrate -w @hrms/api",
+    "mail": "node scripts/latest-mail.ts",
+    "logo": "node scripts/build-logo.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w @hrms/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/montserrat": "^5.3.1",
+    "@playwright/test": "^1.66.1",
+    "@types/fontkit": "^2.0.9",
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fontkit": "^3.1.1",
+    "globals": "^17.15.1",
+    "jiti": "^2.7.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
