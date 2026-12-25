@@ -97,7 +97,15 @@ test('an employee sends documents and changes, and HR checks them and moves the 
   await expect(hr.getByText('approved it')).toBeVisible();
 
   await goTo(hr, 'People');
-  await hr.getByLabel('Search by name').fill(name);
+  // Key by key, because letters were once lost while the list was loading.
+  const search = hr.getByLabel('Search by name');
+  await search.pressSequentially(name, { delay: 30 });
+  await expect(search).toHaveValue(name);
+  await expect(hr).toHaveURL((url) => url.searchParams.get('search') === name);
+  // Opening the page again from the menu empties it.
+  await goTo(hr, 'People');
+  await expect(search).toHaveValue('');
+  await search.fill(name);
   await hr.getByLabel('Every department').selectOption('Logistics');
   await expectAccessible(hr);
   await hr.getByRole('link', { name: 'Zuhura' }).click();

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { messageOf } from '../lib/api.ts';
 import type { Option } from '../lib/options.ts';
 import type { List } from '../lib/use-list.ts';
@@ -19,6 +19,35 @@ interface ListProps<T> {
   filters?: Filter[];
 }
 
+interface SearchBoxProps {
+  label: string;
+  search: string;
+  onSearch: (value: string) => void;
+  className: string;
+}
+
+/**
+ * Keeps its own text while someone types. The address bar changes a moment later, so showing what
+ * it says would lose letters.
+ */
+function SearchBox({ label, search, onSearch, className }: SearchBoxProps) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (input.current && input.current !== document.activeElement) input.current.value = search;
+  }, [search]);
+  return (
+    <input
+      ref={input}
+      type="search"
+      aria-label={label}
+      placeholder={label}
+      defaultValue={search}
+      onChange={(event) => onSearch(event.target.value)}
+      className={className}
+    />
+  );
+}
+
 /** Search, filters, pages, and clear loading, empty and error states around any list. */
 export function ListView<T>({
   list,
@@ -35,14 +64,7 @@ export function ListView<T>({
       {(searchLabel || filters.length > 0) && (
         <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           {searchLabel && (
-            <input
-              type="search"
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-              value={search}
-              onChange={(event) => list.setSearch(event.target.value)}
-              className={`${box} col-span-2 sm:min-w-72`}
-            />
+            <SearchBox label={searchLabel} search={search} onSearch={list.setSearch} className={`${box} col-span-2 sm:min-w-72`} />
           )}
           {filters.map(({ name, all, options }) => (
             <select
