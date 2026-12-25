@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KenTech HRMS: people, leave, expenses and reports</title>
+    <meta name="description" content="An HR system for several companies: people records, leave, expense claims, approvals and reports. Watch it work, module by module." />
+    <meta property="og:title" content="KenTech HRMS" />
+    <meta property="og:description" content="People records, leave, expense claims, approvals and reports, with each person seeing only what their role allows." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://kenyansa.github.io/kentech-hrms/images/home.webp" />
+    <meta name="theme-color" content="#1a2740" />
+    <link rel="icon" href="logo-mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url('fonts/inter.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: Montserrat;
+        src: url('fonts/montserrat.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      /* The app's own colours, apps/web/src/index.css. */
+      :root {
+        color-scheme: light;
+        --ink: #1a2740;
+        --deep: #0f182b;
+        --muted: #526077;
+        --line: #dde3ea;
+        --page: #f5f7f9;
+        --accent: #0f766e;
+        --soft: #e3f5f2;
+        --mint: #5eead4;
+        --pale: #c9d3e0;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 24px;
+      }
+      body {
+        margin: 0;
+        background: #fff;
+        color: var(--ink);
+        font: 17px/1.6 Inter, ui-sans-serif, system-ui, sans-serif;
+      }
+      img,
+      video {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      figure,
+      pre {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: Montserrat, Inter, sans-serif;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(36px, 5vw, 58px);
+      }
+      h2 {
+        font-size: clamp(26px, 3.2vw, 36px);
+      }
+      h3 {
+        font-size: 20px;
+        letter-spacing: -0.01em;
+      }
+      p {
+        max-width: 62ch;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 6px;
+      }
+      .ink :focus-visible {
+        outline-color: var(--mint);
+      }
+      .wrap {
+        width: min(1140px, 100% - 40px);
+        margin-inline: auto;
+      }
+      .band {
+        padding-block: clamp(52px, 7vw, 92px);
+      }
+      .ink {
+        background: var(--ink);
+        color: #fff;
+      }
+      .tint {
+        background: var(--page);
+      }
+      .skip {
+        position: absolute;
+        left: -999px;
+      }
+      .skip:focus {
+        left: 12px;
+        top: 12px;
+        z-index: 1;
+        padding: 12px;
+        background: #fff;
+        color: var(--ink);
+      }
+
+      header .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0 28px;
+        padding-block: 14px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font: 700 19px Montserrat, sans-serif;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 24px;
+        font-size: 16px;
+        font-weight: 550;
+      }
+      nav a {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        text-decoration: none;
+      }
+      nav a:hover,
+      .button:hover {
+        text-decoration: underline;
+      }
+
+      .hero {
+        padding-top: clamp(28px, 4vw, 56px);
+        /* The picture hangs over the edge of the dark part. */
+        background: linear-gradient(var(--ink) calc(100% - 130px), #fff 0);
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: 24px 48px;
+        align-items: end;
+      }
+      .intro p {
+        color: var(--pale);
+        font-size: 18px;
+      }
+      .intro .small {
+        margin-top: 14px;
+        font-size: 15px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 28px;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 22px;
+        border: 1px solid var(--mint);
+        border-radius: 8px;
+        background: var(--mint);
+        color: var(--deep);
+        font-weight: 650;
+        text-decoration: none;
+      }
+      .button.quiet {
+        border-color: #7b889b;
+        background: none;
+        color: #fff;
+      }
+      .scene {
+        position: relative;
+        margin-top: clamp(34px, 5vw, 56px);
+        padding-right: 9%;
+      }
+      .scene .phone {
+        position: absolute;
+        right: 0;
+        bottom: -20px;
+        width: 22%;
+      }
+      .shot {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .phone {
+        overflow: hidden;
+        border: 6px solid var(--deep);
+        border-radius: 26px;
+        background: var(--deep);
+      }
+      .phone img {
+        width: 100%;
+        border-radius: 20px;
+      }
+
+      .head {
+        display: grid;
+        gap: 12px;
+        margin-bottom: clamp(24px, 3.5vw, 40px);
+        color: var(--muted);
+      }
+      .head h2 {
+        color: var(--ink);
+      }
+      video {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--ink);
+      }
+
+      .module + .module {
+        margin-top: clamp(52px, 7vw, 88px);
+        padding-top: clamp(40px, 5vw, 64px);
+        border-top: 1px solid var(--line);
+      }
+      .module > .words {
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+        gap: 10px 48px;
+        margin-bottom: 28px;
+      }
+      .words p {
+        color: var(--muted);
+      }
+      .pics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px;
+        align-items: start;
+      }
+      /* A phone beside a computer screen. */
+      .pics.pair {
+        grid-template-columns: minmax(0, 27fr) minmax(0, 73fr);
+      }
+      figcaption {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+
+      .care {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 36px 56px;
+      }
+      .care p {
+        margin-top: 8px;
+        color: var(--pale);
+      }
+      .ink .head h2 {
+        color: #fff;
+      }
+
+      .build {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 40px 56px;
+      }
+      .build ul {
+        display: grid;
+        gap: 8px;
+        margin-top: 18px;
+        padding-left: 20px;
+      }
+      pre {
+        overflow-x: auto;
+        margin-top: 22px;
+        padding: 18px 20px;
+        border-radius: 10px;
+        background: var(--ink);
+        color: #fff;
+        font: 15px/1.8 ui-monospace, 'Cascadia Code', Menlo, monospace;
+      }
+      footer {
+        padding-block: 26px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      @media (max-width: 860px) {
+        .intro,
+        .module > .words,
+        .build {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        /* The buttons under the title go there too. */
+        nav a:last-child {
+          display: none;
+        }
+        .pics,
+        .pics.pair,
+        .care {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .pics .phone {
+          width: 72%;
+          margin-inline: auto;
+        }
+        .hero {
+          background: linear-gradient(var(--ink) calc(100% - 60px), #fff 0);
+        }
+        .scene .phone {
+          border-width: 3px;
+          border-radius: 14px;
+        }
+        .scene .phone img {
+          border-radius: 11px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the content</a>
+    <header class="ink">
+      <div class="wrap">
+        <span class="brand"><img src="logo-mark.svg" alt="" width="40" height="40" />KenTech HRMS</span>
+        <nav aria-label="On this page">
+          <a href="#demo">Demo</a>
+          <a href="#modules">Modules</a>
+          <a href="#built">How it is built</a>
+          <a href="https://github.com/kenyansa/kentech-hrms">Code</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="content">
+      <section class="hero ink">
+        <div class="wrap">
+          <div class="intro">
+            <h1>One HR system, where each person sees only what they should</h1>
+            <div>
+              <p>
+                People records, leave, expenses, approvals and reports for several companies, on a computer or a phone.
+              </p>
+              <p class="small">A portfolio project. The companies and people shown are made up.</p>
+              <div class="actions">
+                <a class="button" href="#demo">Watch the demo</a>
+                <a class="button quiet" href="https://github.com/kenyansa/kentech-hrms">Read the code</a>
+              </div>
+            </div>
+          </div>
+          <div class="scene">
+            <img class="shot" src="images/home.webp" width="1600" height="1200" alt="The home page of an HR admin: their leave, who is away today, and figures for the company." />
+            <div class="phone">
+              <img src="images/phone-home.webp" width="780" height="1560" alt="An employee's home page on a phone, with their leave balances." />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="demo">
+        <div class="wrap">
+          <div class="head">
+            <h2>Every module, in four minutes</h2>
+            <p>
+              Recorded in one go in a real browser, with captions and no sound. Five people take part: an employee, a
+              manager, HR, Finance and the owner.
+            </p>
+          </div>
+          <video controls playsinline preload="none" width="1280" height="800" poster="images/landing.webp" aria-label="Demo of every module of KenTech HRMS">
+            <source src="demo.webm" type="video/webm" />
+            <a href="demo.webm">Download the demo video</a>
+          </video>
+        </div>
+      </section>
+
+      <section class="band tint" id="modules">
+        <div class="wrap">
+          <article class="module">
+            <div class="words">
+              <h2>People and documents</h2>
+              <p>
+                One record for each employee, with documents, family and beneficiaries. A change of job has a date, so the
+                record can show what was true on any day. Employees send documents, and HR checks them.
+              </p>
+            </div>
+            <div class="pics">
+              <figure>
+                <img class="shot" src="images/history.webp" width="1600" height="1075" loading="lazy" alt="Job history: the department someone was in on 20 November, before a move on 1 December." />
+                <figcaption>Job history, with the answer for any date</figcaption>
+              </figure>
+              <figure>
+                <img class="shot" src="images/org-chart.webp" width="1600" height="1075" loading="lazy" alt="The org chart, opened to show who reports to the head of Finance." />
+                <figcaption>The org chart, open to everyone</figcaption>
+              </figure>
+            </div>
+          </article>
+
+          <article class="module">
+            <div class="words">
+              <h2>Leave</h2>
+              <p>
+                Counts working days only, leaves out Kenyan holidays, and shows what will be left before anyone asks. The
+                manager sees who else is away. Colleagues see that someone is away, not why.
+              </p>
+            </div>
+            <div class="pics pair">
+              <figure class="phone">
+                <img src="images/phone-leave.webp" width="780" height="1560" loading="lazy" alt="Asking for leave on a phone: 3 days, what this leaves, and who it goes to." />
+              </figure>
+              <figure>
+                <img class="shot" src="images/away.webp" width="1600" height="1200" loading="lazy" alt="Who is away in December, as a bar for each person." />
+                <figcaption>Asking on a phone, and who is away this month</figcaption>
+              </figure>
+            </div>
+          </article>
+
+          <article class="module">
+            <div class="words">
+              <h2>Expenses and payments</h2>
+              <p>
+                A photo of each receipt, limits that warn, and approval by the manager and then Finance, who can allow
+                less and say why. Payment is made outside the system and recorded here, by someone who did not approve it.
+              </p>
+            </div>
+            <div class="pics">
+              <figure>
+                <img class="shot" src="images/claim.webp" width="1600" height="1075" loading="lazy" alt="A paid claim: a dinner over the limit, of which 2,000 of 2,500 was allowed, with the reason." />
+                <figcaption>A claim, with less allowed for the dinner</figcaption>
+              </figure>
+              <figure>
+                <img class="shot" src="images/payments.webp" width="1600" height="1075" loading="lazy" alt="Nine approved claims, chosen to be paid together." />
+                <figcaption>Approved claims, ready to be paid together</figcaption>
+              </figure>
+            </div>
+          </article>
+
+          <article class="module">
+            <div class="words">
+              <h2>Reports</h2>
+              <p>
+                Ready-made reports and a builder, on screen, in Excel or PDF, and by email on a schedule. Sharing a report
+                never shares data: each person who opens it sees only the people they may see.
+              </p>
+            </div>
+            <div class="pics">
+              <figure>
+                <img class="shot" src="images/report.webp" width="1600" height="1075" loading="lazy" alt="The employee list, filtered to Finance, with buttons for Excel, PDF and a schedule." />
+                <figcaption>A ready-made report, filtered</figcaption>
+              </figure>
+              <figure>
+                <img class="shot" src="images/builder.webp" width="1600" height="1075" loading="lazy" alt="The report builder: subject, columns, order, groups and conditions." />
+                <figcaption>The report builder</figcaption>
+              </figure>
+            </div>
+          </article>
+
+          <article class="module">
+            <div class="words">
+              <h2>Settings and control</h2>
+              <p>
+                Each company sets its own leave rules, expense limits, approval steps and roles. Every change goes into an
+                audit log that the app itself cannot rewrite.
+              </p>
+            </div>
+            <div class="pics">
+              <figure>
+                <img class="shot" src="images/roles.webp" width="1600" height="1075" loading="lazy" alt="Roles, with what each may do and whose records it covers." />
+                <figcaption>Roles: what each may do, and for whom</figcaption>
+              </figure>
+              <figure>
+                <img class="shot" src="images/audit-log.webp" width="1600" height="1075" loading="lazy" alt="The audit log: when, who, what they did, and the details." />
+                <figcaption>The audit log</figcaption>
+              </figure>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="band ink">
+        <div class="wrap">
+          <div class="head"><h2>Built for records that must not leak or be lost</h2></div>
+          <div class="care">
+            <div>
+              <h3>Companies cannot see each other</h3>
+              <p>The API, the foreign keys and PostgreSQL’s row-level security each enforce it. A forgotten filter returns nothing, not another company’s staff.</p>
+            </div>
+            <div>
+              <h3>A leave balance can explain itself</h3>
+              <p>It is the sum of dated entries that are only ever added to. The same calculation gives today’s balance, a future one and the check on a new request.</p>
+            </div>
+            <div>
+              <h3>One person cannot approve and pay</h3>
+              <p>Whoever approved a claim cannot record its payment. A small company’s owner can, if nobody else could, and the audit log marks it.</p>
+            </div>
+            <div>
+              <h3>Backups prove that they work</h3>
+              <p>Each night’s backup is restored into an empty database and checked before it counts. CI also deletes everything, restores it and signs in.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="built">
+        <div class="wrap build">
+          <div>
+            <h2>How it is built</h2>
+            <ul>
+              <li>TypeScript throughout, with input checks and permissions shared by the app and the API</li>
+              <li>React and Tailwind CSS</li>
+              <li>Express, Prisma and PostgreSQL</li>
+              <li>A worker for emails, daily jobs and scheduled reports</li>
+              <li>ID and bank numbers encrypted, and two-factor login for anyone who sees other people’s data</li>
+              <li>Browser tests at computer and phone sizes, with accessibility checks</li>
+              <li><a href="https://github.com/kenyansa/kentech-hrms/tree/main/docs/adr">20 records of why it is built this way</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Not built yet</h2>
+            <ul>
+              <li>Attendance</li>
+              <li>Payroll. A report lists what an outside payroll needs</li>
+              <li>Hiring and performance reviews</li>
+            </ul>
+            <h2 style="margin-top: 40px">Run it</h2>
+            <p style="margin-top: 12px">With Docker and Node.js 24:</p>
+            <pre tabindex="0" role="region" aria-label="Commands to run it"><code>npm run docker:setup
+npm run docker
+npm run docker:sample</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap"><p>Built by Justine Kenyansa.</p></div>
+    </footer>
+  </body>
+</html>
