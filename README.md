@@ -4,6 +4,62 @@ An HR system for several companies. Each company signs up, invites its people, a
 
 **Built so far:** sign-up, email verification, sign-in, password reset, two-factor login, invitations, roles with scopes, sign-in history, the audit log, branches and departments, employee records with dated job history, the directory and org chart, documents, beneficiaries, approvals, leave, expense claims and their payments, notifications by app and email, reports with Excel and PDF, a report builder, reports sent on a schedule, roles of a company's own, and nightly backups.
 
+<p align="center"><a href="https://kenyansa.github.io/kentech-hrms/#demo"><b>▶ Watch the 4-minute demo</b></a> · <a href="https://kenyansa.github.io/kentech-hrms/">Project page</a> · <a href="#how-it-works-module-by-module">Screenshots</a></p>
+
+[![The home page of an HR admin: their leave, who is away today, and figures for the company](site/images/home.webp)](https://kenyansa.github.io/kentech-hrms/)
+
+## How it works, module by module
+
+The companies and people shown are made up.
+
+### People, directory and documents
+
+HR keeps one record for each employee. A change of job has a date, so the record can show what was true on any day. Employees send their documents from their own profile, and HR checks them.
+
+| | |
+|---|---|
+| ![The list of employees, with search and filters](site/images/people.webp)<br>**People:** search, and filter by department, branch, status or contract | ![Job history, with the department someone was in on 20 November](site/images/history.webp)<br>**Job history:** the answer for any date |
+| ![The org chart, opened at Finance](site/images/org-chart.webp)<br>**Org chart:** who reports to whom | ![An employee's documents, with one verified and four still needed](site/images/documents.webp)<br>**Documents:** what is verified, and what is still missing |
+
+### Leave
+
+An employee asks from a phone, and sees what will be left before sending. Their manager decides. Only working days count, without holidays.
+
+| | |
+|---|---|
+| ![Who is away in December](site/images/away.webp)<br>**Who is away:** colleagues see that someone is away, not why | ![The leave balances of everyone](site/images/balances.webp)<br>**Balances:** to use, booked and waiting |
+
+### Expense claims and payments
+
+An employee adds a photo of each receipt. The manager approves, then Finance, who can allow less and say why. The company pays outside the system, and someone who did not approve the claim records the payment.
+
+| | |
+|---|---|
+| ![A paid claim, with less allowed for a dinner over the limit](site/images/claim.webp)<br>**A claim:** 2,000 of 2,500 allowed, with the reason | ![Nine approved claims, chosen to be paid together](site/images/payments.webp)<br>**Payments:** approved claims, paid in one batch |
+
+### On a phone
+
+Every screen works on a phone, and people are told about each step in the app and by email.
+
+| | | |
+|---|---|---|
+| ![Asking for leave](site/images/phone-leave.webp)<br>**Asking for leave** | ![A claim, after it was paid](site/images/phone-claim.webp)<br>**A claim** | ![Notifications about leave and a claim](site/images/phone-notifications.webp)<br>**Notifications** |
+
+### Reports
+
+Ready-made reports and a builder, on screen, in Excel or PDF, or sent by email on a schedule. Each person who opens a report sees only the people they may see.
+
+| | |
+|---|---|
+| ![The employee list, filtered to Finance](site/images/report.webp)<br>**A ready-made report** | ![The report builder](site/images/builder.webp)<br>**The report builder** |
+
+### Settings and control
+
+| | |
+|---|---|
+| ![Leave rules for each kind of leave](site/images/leave-rules.webp)<br>**Leave rules:** days, pay and carry-over | ![Approval steps for claims and leave](site/images/approval-steps.webp)<br>**Approval steps:** who approves what, in order |
+| ![Roles, with what each may do](site/images/roles.webp)<br>**Roles:** what each may do, and for whom | ![The audit log](site/images/audit-log.webp)<br>**Audit log:** who did what, and when |
+
 ## Run it with Docker
 
 The quickest way. You need Docker and Node.js 24, and nothing else.
@@ -75,4 +131,5 @@ Keep a copy of `ENCRYPTION_KEY` from `.env`. Without it, encrypted data cannot b
 | `e2e` | Browser tests |
 | `docker` | Settings for Caddy and a new database, and the backup program |
 | `brand` | The logo. `npm run logo` draws it again |
+| `site` | The project page, screenshots and demo video |
 | `docs/adr` | Why the system is built this way |
